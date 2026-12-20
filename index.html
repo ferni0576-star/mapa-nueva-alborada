@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Puentes y caminos de Nueva Alborada</title>
+<meta name="description" content="Mapa interactivo para relevar el estado de puentes, tramos de caminos y edificios públicos de un distrito rural. Cada elemento se ve en el mapa con un color según su última evaluación, y se puede agregar, editar y registrar nuevas evaluaciones con historial. Incluye filtros, lista con búsqueda e importación de puntos y recorridos GPX o KML, por ejemplo desde OsmAnd. Funciona como un sistema de relevamiento vial o inventario de infraestructura.">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b5d63">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#10161a);--ink:light-dark(#15191c,#e9eef0);--mute:light-dark(#5b666d,#9aa7ae);
+--line:light-dark(#dde3e6,#2a3439);--panel:light-dark(#ffffff,#172026);--field:light-dark(#f3f6f7,#1e2a31);
+--brand:#0b5d63;--brand2:light-dark(#e3f1f1,#123a3d);--map:light-dark(#eef1ea,#1a2226);
+--ok:#2e9e5b;--reg:#d9a400;--bad:#e0661c;--no:#c62828;--na:#8a969c;--prog:#2f7fd1}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 14px;background:var(--field);font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--brand);outline-offset:1px}
+button.pri{background:var(--brand);color:#fff}
+button.dan{background:transparent;color:var(--no);border:1px solid var(--no)}
+input,select,textarea{width:100%;font-size:16px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--field)}
+textarea{min-height:70px;resize:vertical}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--brand);color:#fff;flex-wrap:wrap}
+header h1{font-size:19px;line-height:1.1;margin:0;font-weight:800;flex:1 1 220px}
+header h1 small{display:block;font-weight:400;font-size:13px;opacity:.85}
+header button{background:rgba(255,255,255,.16);color:#fff}
+@media(max-width:600px){header h1{font-size:17px;flex-basis:100%}header button{min-height:38px;font-size:14px}}
+#filters{scrollbar-width:none;display:flex;gap:6px;padding:8px 12px;overflow-x:auto;border-bottom:1px solid var(--line);background:var(--panel)}
+.chip{flex:none;min-height:36px;border-radius:99px;padding:0 12px;font-size:14px;font-weight:600;background:var(--field);border:1px solid var(--line);display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed=true]{background:var(--brand2);border-color:var(--brand)}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block;flex:none}
+main{flex:1;display:flex;position:relative;min-height:0}
+#map{flex:1;background:var(--map)}
+#side{width:390px;max-width:100%;background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;display:flex;flex-direction:column}
+#side .pad{padding:14px}
+#cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;z-index:500;display:none}
+#cross:before,#cross:after{content:"";position:absolute;background:var(--no)}
+#cross:before{left:21px;top:0;width:2px;height:44px}#cross:after{top:21px;left:0;height:2px;width:44px}
+#drawbar{position:absolute;left:10px;right:10px;bottom:28px;z-index:600;display:none;background:var(--panel);border-radius:14px;padding:10px;box-shadow:0 4px 20px rgba(0,0,0,.25);gap:8px;flex-wrap:wrap;align-items:center}
+#drawbar p{margin:0;flex:1 1 100%;font-size:14px}
+#fab{position:absolute;right:12px;bottom:30px;z-index:550;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+#fab button{box-shadow:0 3px 12px rgba(0,0,0,.25)}
+#note{position:absolute;left:56px;top:10px;z-index:540;background:var(--panel);border-radius:10px;padding:6px 10px;font-size:13px;max-width:min(380px,calc(100% - 70px));box-shadow:0 2px 8px rgba(0,0,0,.15)}
+#note:empty{display:none}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 140px}
+.item{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer;width:100%;text-align:left;background:none;border-radius:0;min-height:0;font-weight:400}
+.item b{display:block}.item small{color:var(--mute)}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--field);margin:2px 4px 2px 0}
+.ej{background:#fff1c2;color:#6b4e00}
+h2{font-size:22px;margin:0 0 4px;line-height:1.15}
+h3{font-size:16px;margin:18px 0 6px}
+.state{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.hist{border-left:3px solid var(--line);padding:4px 0 8px 10px;margin:6px 0;font-size:14px}
+.checks{display:flex;flex-wrap:wrap;gap:6px}
+.checks label{margin:0;display:inline-flex;align-items:center;gap:6px;background:var(--field);border:1px solid var(--line);border-radius:99px;padding:6px 10px;color:var(--ink);font-size:14px;min-height:36px}
+.checks input{width:auto;min-height:0}
+.muted{color:var(--mute);font-size:14px}
+.mk{width:32px;height:32px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 1px 5px #0007;display:grid;place-items:center}
+.mk.pu{border-radius:7px;transform:rotate(45deg)}.mk.pu svg{transform:rotate(-45deg)}
+.lg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.lg button{display:flex;align-items:center;gap:8px;text-align:left;font-weight:600;font-size:14px;padding:6px 8px;border:1px solid var(--line)}
+.lg button[aria-pressed=true]{background:var(--brand2);border-color:var(--brand)}
+.lg .ic{width:30px;height:30px;border-radius:50%;background:var(--brand);display:grid;place-items:center;flex:none}
+.stl span{position:absolute;white-space:nowrap;font-size:12px;font-weight:600;color:light-dark(#3a4248,#d6dde1);text-shadow:0 0 3px var(--map),0 0 3px var(--map),0 0 2px var(--map);letter-spacing:.01em}
+.stl span.rt{font-size:13px;font-weight:800;color:light-dark(#7a3d00,#ffc58a)}
+.plc span{display:inline-block;transform:translate(-50%,-50%);white-space:nowrap;font-size:15px;font-weight:800;color:var(--brand);text-shadow:0 0 3px var(--map),0 0 3px var(--map),0 0 3px var(--map)}
+:root[data-theme=dark] .plc span{color:#7fd4d9}
+#capas{display:flex;flex-direction:column;gap:4px}
+#capas button{min-height:40px;font-size:14px;padding:0 12px;background:var(--panel);box-shadow:0 1px 6px rgba(0,0,0,.3);text-align:left}
+#capas button[aria-pressed=true]{background:var(--brand);color:#fff}
+@media(max-width:600px){#capas{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;max-width:230px}#capas button{min-height:38px;padding:0 10px;font-size:13px}}
+body.sat .stl span{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000}
+body.sat .stl span.rt{color:#ffd27a}
+body.sat .plc span{color:#fff;text-shadow:0 0 4px #000,0 0 4px #000}
+body.sat .lbl{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}
+body.nolab .stl{display:none}
+body.sat #map{background:#2a2f25}
+.lbl{background:none;border:0;box-shadow:none;color:var(--ink);font-size:12px;font-weight:600;text-shadow:0 0 3px var(--map),0 0 3px var(--map)}
+.leaflet-container{font:inherit}
+.leaflet-control-attribution{font-size:11px}
+.leaflet-popup-content{margin:10px 12px}
+@media(max-width:760px){
+ main{flex-direction:column}
+ #side{position:absolute;left:0;right:0;bottom:0;width:auto;max-height:62%;border-left:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;z-index:700;box-shadow:0 -4px 20px rgba(0,0,0,.2)}
+ #side.hide{display:none}
+}
+@media(min-width:761px){#side.hide{display:none}}
+#sync{margin-top:2px}#sync:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#7be0a0;vertical-align:1px}
+#sync[data-k=warn]:before{background:#ffd54a}#sync[data-k=off]:before{background:#ff9b9b}#sync[data-k=run]:before{background:#9cd0ff}
+.gpsb{width:34px;height:34px;min-height:0;padding:0;display:grid;place-items:center;background:#fff;color:#2f7fd1;border:2px solid rgba(0,0,0,.2);border-radius:4px}
+.fotos{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.fotos img{width:76px;height:76px;object-fit:cover;border-radius:8px;cursor:zoom-in;background:var(--field)}
+#lbx{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px}
+#lbx img{max-width:100%;max-height:calc(100% - 70px);object-fit:contain}
+.fbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;background:var(--field);border:1px dashed var(--mute);color:var(--ink);font-weight:600;margin:0;cursor:pointer}
+.fbtn input{display:none}
+</style>
+</head>
+<body>
+<header>
+ <h1>Puentes y caminos de Nueva Alborada<small id="sum">Cargando…</small><small id="sync" data-k="ok"></small></h1>
+ <button id="bCuenta" type="button">Entrar</button>
+ <button id="bList" type="button">Lista</button>
+ <button id="bLeg" type="button">Referencias</button>
+ <button id="bImp" type="button" title="Archivos KMZ o KML de Google Earth, GPX de OsmAnd">Importar</button>
+ <input id="fImp" type="file" accept=".gpx,.kml,.kmz,.geojson,.json,application/gpx+xml,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz" hidden>
+</header>
+<div id="filters" role="toolbar" aria-label="Filtros"></div>
+<main>
+ <div id="map" aria-label="Mapa del distrito"></div>
+ <div id="cross"></div>
+ <div id="note"></div>
+ <div id="fab">
+  <button id="bAdd" class="pri" type="button">+ Agregar</button>
+ </div>
+ <div id="drawbar"><p id="drawMsg"></p><button id="dPt" class="pri" type="button">Fijar aquí</button><button id="dGps" type="button">Usar mi GPS</button><button id="dUndo" type="button">Deshacer</button><button id="dEnd" class="pri" type="button">Terminar</button><button id="dCancel" type="button">Cancelar</button></div>
+ <aside id="side" class="hide"><div class="pad" id="sideIn"></div></aside>
+</main>
+
+<script src="vendor/leaflet.js"></script>
+<script>
+{
+const CENTER=[-27.2634,-55.6532];
+const PL={puente:"Puentes",camino:"Caminos",estructura:"Estructuras públicas"};
+const TIPOS={puente:"Puente",camino:"Camino",estructura:"Estructura pública"};
+const EST={
+ puente:[["bueno","Bueno","--ok"],["regular","Regular","--reg"],["malo","Malo","--bad"],["intransitable","Intransitable","--no"],["sin","Sin evaluar","--na"]],
+ camino:[["reparado","Reparado","--ok"],["en_reparacion","En reparación","--prog"],["pendiente","Falta reparar","--bad"],["intransitable","Intransitable","--no"],["sin","Sin evaluar","--na"]],
+ estructura:[["bueno","Bueno","--ok"],["regular","Regular","--reg"],["malo","Malo","--bad"],["sin","Sin evaluar","--na"]]};
+const SUB={puente:["Madera","Hormigón","Metálico","Alcantarilla / tubo","Mixto"],camino:["Terraplén","Ripio","Tierra","Empedrado","Asfalto"],estructura:["Escuela","Colegio","Puesto / USF de salud","Municipalidad","Comisaría","Iglesia / capilla","Plaza","Polideportivo","Bomberos","Juzgado","Puerto / balsa","Otro"]};
+const TRAB={puente:["Reponer tablones","Reparar baranda","Reforzar estribos","Limpiar cauce","Reconstruir"],camino:["Falta ripio","Abrir cunetas","Perfilado / nivelación","Alcantarilla","Compactación","Limpieza de franja","Bacheo","Levantar terraplén"],estructura:["Techo","Sanitarios","Pintura","Electricidad","Agua","Cerco"]};
+const CAT=[
+ ["puente","Puente","M2 16h20M4 16v4M20 16v4M2 16c4-7 16-7 20 0M8 12.5V16M12 11v5M16 12.5V16",it=>it.tipo==="puente"&&!/^PTE-V/.test(it.id)&&!/verificar/i.test(it.nombre||"")],
+ ["cruce","Cruce a verificar","M8.5 8.5a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.2-1.5 2.6M12 18v.5",it=>it.tipo==="puente"],
+ ["escuela","Escuela / colegio","M2 9.5 12 4l10 5.5-10 5.5zM6 12v5c3.5 2.5 8.5 2.5 12 0v-5M22 9.5v6",it=>/escuela|colegio/i.test(it.sub+" "+it.nombre)],
+ ["iglesia","Iglesia / capilla","M12 2.5v19M6.5 8h11",it=>/iglesia|capilla|templo|parroquia/i.test(it.sub+" "+it.nombre)],
+ ["salud","Salud","M12 4.5v15M4.5 12h15",it=>/salud|usf|hospital|cl[ií]nica|puesto m/i.test(it.sub+" "+it.nombre+" "+(it.notas||""))],
+ ["policia","Comisaría","M12 3l8 3v6c0 5-3.5 8-8 9.5C7.5 20 4 17 4 12V6z",it=>/comisar|polic/i.test(it.sub+" "+it.nombre)],
+ ["muni","Municipalidad","M3 10l9-6 9 6M5.5 10v8M10 10v8M14 10v8M18.5 10v8M3 20.5h18",it=>/municip/i.test(it.sub+" "+it.nombre)],
+ ["bomberos","Bomberos","M12 2.5c2 4 6.5 6.5 6.5 11.5a6.5 6.5 0 0 1-13 0c0-3 2-5 3-6 .2 2 1 3 2.2 3.3C10.5 8 10 5.5 12 2.5z",it=>/bombero/i.test(it.sub+" "+it.nombre)],
+ ["juzgado","Juzgado","M12 4v16M8 20.5h8M4.5 7h15M4.5 7 2 13h5zM19.5 7 17 13h5z",it=>/juzgado|tribunal/i.test(it.sub+" "+it.nombre)],
+ ["puerto","Puerto / balsa","M12 6v15M8 10h8M4.5 14a7.5 7.5 0 0 0 15 0M12 6a1.8 1.8 0 1 0 0-.1",it=>/puerto|balsa/i.test(it.sub+" "+it.nombre)],
+ ["plaza","Plaza","M12 2.5l6 9h-4l4.5 6.5h-13L10 11.5H6zM12 18v3.5",it=>/plaza/i.test(it.sub+" "+it.nombre)],
+ ["deporte","Polideportivo","M12 3a9 9 0 1 0 .1 0M3 12h18M12 3c3.5 3 3.5 15 0 18M12 3c-3.5 3-3.5 15 0 18",it=>/deport|cancha/i.test(it.sub+" "+it.nombre)],
+ ["otro","Otro edificio público","M5 20.5V8l7-4.5L19 8v12.5M9.5 20.5v-6h5v6",it=>it.tipo==="estructura"],
+ ["camino","Tramo de camino","M7 21 10 3M17 21 14 3M12 6v2.5M12 11v2.5M12 16v2.5",it=>it.tipo==="camino"]];
+const catOf=it=>{const x={...it,sub:it.sub||"",nombre:it.nombre||""};return CAT.find(c=>c[3](x))||CAT[CAT.length-2]};
+const glyph=(c,sz,col)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${c[2]}"/></svg>`;
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim()||"#888";
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const fmtD=s=>{if(!s)return"";const[y,m,d]=s.split("-");return d?d+"/"+m+"/"+y:s};
+const est=(t,k)=>(EST[t]||EST.puente).find(e=>e[0]===k)||(EST[t]||EST.puente).slice(-1)[0];
+const color=it=>css(est(it.tipo,it.estado)[2]);
+
+let seed=[],items=[],openId=null,editing=false;
+const filt={tipo:new Set(["puente","camino","estructura"]),estado:null,q:"",cat:null};
+
+// ---- map
+const map=L.map("map",{zoomControl:true,attributionControl:true}).setView(CENTER,13);
+map.attributionControl.setPrefix(false);map.attributionControl.addAttribution("© OpenStreetMap");
+map.createPane("base").style.zIndex=350;
+const baseL=L.layerGroup().addTo(map),itemL=L.layerGroup().addTo(map),drawL=L.layerGroup().addTo(map);
+let moved=false,wasBig=null;map.on("zoomend",()=>{drawLabels();const b=map.getZoom()>=16;if(b!==wasBig){wasBig=b;render()}});map.on("dragstart zoomstart",()=>moved=true);
+L.control.scale({imperial:false}).addTo(map);
+map.createPane("labels").style.zIndex=640;map.getPane("labels").style.pointerEvents="none";
+const labL=L.layerGroup().addTo(map);let baseNames=[];
+
+// ---- satellite (Esri World Imagery tiles saved inside the page)
+const SATB=L.latLngBounds([-27.379,-55.755],[-27.134,-55.567]);
+// satellite tiles are saved as mosaics of 8x8 tiles (satpk/z_bx_by.jpg); each map tile is cut from its mosaic
+const PK={idx:null,img:{}};
+const pkIdx=fetch("satpk/index.json").then(r=>r.ok?r.json():null).catch(()=>null).then(j=>{PK.idx=j;PK.has=new Set(j?Object.entries(j.blocks).flatMap(([z,a])=>a.map(k=>z+"_"+k)):[])});
+const pkImg=k=>PK.img[k]||(PK.img[k]=new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>{delete PK.img[k];no()};i.src="satpk/"+k+".jpg"}));
+const SatGrid=L.GridLayer.extend({createTile(c,done){const cv=document.createElement("canvas");cv.width=cv.height=256;
+ pkIdx.then(()=>{const B=PK.idx?.B||8,k=c.z+"_"+Math.floor(c.x/B)+"_"+Math.floor(c.y/B);if(!PK.has.has(k)){done(null,cv);return}
+  pkImg(k).then(im=>{cv.getContext("2d").drawImage(im,(c.x%B)*256,(c.y%B)*256,256,256,0,0,256,256);done(null,cv)}).catch(()=>done(null,cv))});
+ return cv}});
+const satL=L.layerGroup([
+ new SatGrid({minZoom:10,maxNativeZoom:16,maxZoom:19,bounds:SATB,attribution:"Imágenes © Esri, Maxar"}),
+ new SatGrid({minZoom:17,maxNativeZoom:17,maxZoom:19,bounds:L.latLngBounds([-27.284,-55.694],[-27.255,-55.665])})]);
+map.setMaxZoom(19);
+let mode="satcalles";try{mode=localStorage.getItem("na_capa")||mode}catch(e){}
+let gl=null;
+function baseStyle(f){const p=f.properties||{},sat=mode!=="mapa";
+ if(p.kind==="limite")return{color:sat?"#ffd54a":"#7a4fa0",weight:sat?3:2,dashArray:"6 5",fill:false};
+ if(p.kind==="agua")return sat?{color:"#5fb4ff",weight:p.area?0:2,fillOpacity:0,opacity:mode==="sat"?0:.8}:{color:"#3b8fd6",weight:p.area?1:2,fillColor:"#9cc8ee",fillOpacity:p.area?.5:0};
+ const w={principal:4,secundaria:3,vecinal:2,calle:1.6,huella:1}[p.clase]||1.5;
+ if(sat)return{color:"#ffffff",weight:w*.8,opacity:mode==="sat"?0:.55};
+ return{color:light()?"#9aa0a6":"#55636b",weight:w,opacity:1}}
+function setMode(m){mode=m;try{localStorage.setItem("na_capa",m)}catch(e){}
+ if(m==="mapa")map.removeLayer(satL);else satL.addTo(map);
+ document.body.classList.toggle("sat",m!=="mapa");document.body.classList.toggle("nolab",m==="sat");
+ if(gl)gl.setStyle(baseStyle);
+ document.querySelectorAll("#capas button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===m))}
+const Capas=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("div");d.id="capas";
+ d.innerHTML=[["sat","Satélite"],["satcalles","Satélite + calles"],["mapa","Mapa"]].map(([k,v])=>`<button type="button" data-m="${k}" aria-pressed="false">${v}</button>`).join("");
+ L.DomEvent.disableClickPropagation(d);d.addEventListener("click",e=>{const b=e.target.closest("button");if(b)setMode(b.dataset.m)});return d}});
+new Capas().addTo(map);
+setMode(mode);
+fetch("base.geojson").then(r=>r.ok?r.json():null).then(g=>{
+ if(!g||!g.features||!g.features.length){note("Todavía no está cargado el fondo con calles y arroyos. Los registros se ubican igual por coordenadas.");return}
+ gl=L.geoJSON(g,{pane:"base",style:baseStyle,
+  pointToLayer:(f,ll)=>L.marker(ll,{pane:"labels",interactive:false,icon:L.divIcon({className:"plc",iconSize:null,html:`<span>${esc(f.properties.name)}</span>`})}),
+  onEachFeature:(f,l)=>{if(f.properties.kind==="via"&&f.properties.name)baseNames.push({n:f.properties.name,ll:f.geometry.type==="LineString"?f.geometry.coordinates.map(c=>[c[1],c[0]]):null});const n=f.properties&&f.properties.name;if(n)l.bindTooltip(n,{sticky:true})}}).addTo(baseL);
+ drawLabels();
+ const lim=gl.getLayers().find(l=>l.feature.properties.kind==="limite");if(lim&&!moved)map.fitBounds(lim.getBounds(),{padding:[10,10]});
+ note("");
+}).catch(()=>note("Todavía no está cargado el fondo con calles y arroyos."));
+const light=()=>matchMedia("(prefers-color-scheme: light)").matches&&document.documentElement.dataset.theme!=="dark"||document.documentElement.dataset.theme==="light";
+function note(t){$("note").textContent=t}
+
+// ---- filters
+function drawFilters(){
+ const tipos=Object.entries(TIPOS).map(([k,v])=>`<button class="chip" data-t="${k}" aria-pressed="${filt.tipo.has(k)}">${PL[k]}</button>`).join("");
+ const seen=new Map();for(const t of filt.tipo)for(const e of EST[t])if(!seen.has(e[1]))seen.set(e[1],e);
+ const ests=[...seen.values()].map(e=>`<button class="chip" data-e="${e[1]}" aria-pressed="${filt.estado===e[1]}"><span class="dot" style="background:var(${e[2]})"></span>${e[1]}</button>`).join("");
+ $("filters").innerHTML=tipos+'<span style="flex:none;width:8px"></span>'+ests;
+}
+$("filters").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.t){const t=b.dataset.t;filt.tipo.has(t)?filt.tipo.delete(t):filt.tipo.add(t);if(!filt.tipo.size)filt.tipo.add(t)}
+ if(b.dataset.e)filt.estado=filt.estado===b.dataset.e?null:b.dataset.e;
+ drawFilters();render();if(sideMode==="list")showList()});
+const visible=it=>filt.tipo.has(it.tipo)&&(!filt.cat||catOf(it)[0]===filt.cat)&&(!filt.estado||est(it.tipo,it.estado)[1]===filt.estado)&&(!filt.q||(it.nombre+" "+(it.calle||"")+" "+(it.sub||"")+" "+(it.notas||"")).toLowerCase().includes(filt.q));
+
+// ---- render map items
+// ---- street names along the roads
+const badName=n=>!n||/^\(|sin nombre/i.test(n);
+function drawLabels(){labL.clearLayers();const z=map.getZoom();if(z<13)return;
+ const segs=[];
+ for(const it of items)if(it.tipo==="camino"&&it.linea&&it.linea.length>1&&!badName(it.calle))segs.push({n:it.calle,ll:it.linea});
+ for(const b of baseNames)if(b.ll&&b.ll.length>1&&!segs.some(s=>s.n===b.n))segs.push(b);
+ const placed=[],gap=z>=16?220:z>=15?320:420;
+ for(const sg of segs){
+  const pts=sg.ll.map(p=>map.latLngToLayerPoint(p));let len=0;const L2=[];for(let i=1;i<pts.length;i++){const d=pts[i].distanceTo(pts[i-1]);L2.push(d);len+=d}
+  const route=/^ruta/i.test(sg.n);if(len<(route?60:90)&&z<16)continue;
+  for(let at=len/2;at<len;at+=Math.max(gap*2,len)){let acc=0,i=0;while(i<L2.length-1&&acc+L2[i]<at){acc+=L2[i];i++}
+   const a=pts[i],b=pts[i+1],t=L2[i]?(at-acc)/L2[i]:0,m=L.point(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t);
+   if(placed.some(q=>q.n===sg.n&&q.p.distanceTo(m)<gap*1.6||q.p.distanceTo(m)<60))continue;
+   let ang=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
+   placed.push({n:sg.n,p:m});
+   L.marker(map.layerPointToLatLng(m),{pane:"labels",interactive:false,icon:L.divIcon({className:"stl",iconSize:[0,0],html:`<span class="${route?"rt":""}" style="transform:translate(-50%,-50%) rotate(${ang.toFixed(1)}deg)">${esc(sg.n)}</span>`})}).addTo(labL)}}
+}
+function render(){
+ itemL.clearLayers();
+ for(const it of items){if(!visible(it))continue;const c=color(it);let l;
+  if(it.tipo==="camino"&&it.linea&&it.linea.length>1){
+   const sin=it.estado==="sin";l=L.polyline(it.linea,{color:c,weight:sin?3:6,opacity:sin?.75:.95,dashArray:sin?"5 5":null});
+   L.polyline(it.linea,{color:"transparent",weight:22}).on("click",()=>openItem(it.id)).addTo(itemL);
+  }else if(it.lat!=null){
+   const k=catOf(it),pu=it.tipo==="puente";
+   l=L.marker([it.lat,it.lng],{icon:L.divIcon({className:"",iconSize:[32,32],iconAnchor:[16,16],html:`<div class="mk${pu?" pu":""}" style="background:${c}">${glyph(k,18,"#fff")}</div>`})});
+  }
+  if(!l)continue;
+  const big=it.lat!=null&&map.getZoom()>=16;
+  l.bindTooltip(esc(it.nombre||TIPOS[it.tipo]),big?{permanent:true,direction:"bottom",offset:[0,14],className:"lbl"}:{direction:"top"});l.on("click",()=>openItem(it.id));l.addTo(itemL);
+ }
+ const n=t=>items.filter(i=>i.tipo===t).length;
+ const malos=items.filter(i=>["malo","intransitable","pendiente"].includes(i.estado)).length;
+ drawLabels();$("sum").textContent=`${n("puente")} puentes · ${n("camino")} tramos · ${n("estructura")} estructuras · ${malos} necesitan atención`;
+}
+
+// ---- side panel
+let sideMode=null;
+function side(html,mode){sideMode=mode;$("sideIn").innerHTML=html;$("side").classList.remove("hide");$("side").scrollTop=0;hydrateFotos($("sideIn"))}
+function closeSide(){sideMode=null;openId=null;editing=false;$("side").classList.add("hide")}
+$("side").addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b)return;act[b.dataset.act]?.(b,e)});
+
+function showList(){
+ const rows=items.filter(visible).sort((a,b)=>sev(b)-sev(a)||(a.nombre||"").localeCompare(b.nombre||""));
+ const ej=items.some(i=>i.ejemplo);
+ side(`<div class="row" style="align-items:center"><h2 style="flex:1 1 auto">Lista</h2><button type="button" data-act="close" style="flex:none">Cerrar</button></div>
+ <input id="q" type="search" placeholder="Buscar por nombre, calle o nota" value="${esc(filt.q)}" aria-label="Buscar">
+ ${ej?`<p class="muted"><span class="tag ej">Ejemplo</span> marca datos inventados para probar. <button type="button" data-act="delEj" style="min-height:36px">Borrar todos los ejemplos</button></p>`:""}
+ <div id="rows">${rows.map(rowH).join("")||'<p class="muted">No hay registros con estos filtros.</p>'}</div>`,"list");
+ $("q").addEventListener("input",e=>{filt.q=e.target.value.toLowerCase().trim();render();$("rows").innerHTML=items.filter(visible).map(rowH).join("")||'<p class="muted">Sin resultados.</p>'});
+}
+const sev=it=>({intransitable:4,malo:3,pendiente:3,regular:2,en_reparacion:2,sin:1}[it.estado]||0);
+const rowH=it=>{const e=est(it.tipo,it.estado);return `<button type="button" class="item" data-act="open" data-id="${esc(it.id)}"><span class="ic" style="width:30px;height:30px;border-radius:${it.tipo==="puente"?"6px":"50%"};background:var(${e[2]});display:grid;place-items:center;flex:none">${glyph(catOf(it),17,"#fff")}</span><span><b>${esc(it.nombre||"(sin nombre)")}</b><small>${TIPOS[it.tipo]}${it.sub?" · "+esc(it.sub):""} · ${e[1]}${it.fecha?" · "+fmtD(it.fecha):""}</small>${it.ejemplo?' <span class="tag ej">Ejemplo</span>':""}</span></button>`};
+
+function openItem(id){const it=items.find(i=>i.id===id);if(!it)return;openId=id;editing=false;
+ const e=est(it.tipo,it.estado);
+ const pos=it.lat!=null?`${it.lat.toFixed(6)}, ${it.lng.toFixed(6)}`:it.linea?`${it.linea.length} puntos, ${km(it.linea)} km`:"";
+ side(`<div class="row" style="align-items:flex-start"><div style="flex:1 1 auto"><span class="muted">${catOf(it)[1]}${it.sub&&it.sub!==catOf(it)[1]?" · "+esc(it.sub):""}</span><h2>${esc(it.nombre||"(sin nombre)")}</h2></div><button type="button" data-act="close" style="flex:none">Cerrar</button></div>
+ ${it.ejemplo?'<p><span class="tag ej">Dato de ejemplo</span></p>':""}
+ <p class="state"><span class="dot" style="background:var(${e[2]});width:14px;height:14px"></span>${e[1]}</p>
+ <p class="muted" style="margin-top:0">${it.fecha?"Última evaluación: "+fmtD(it.fecha):"Sin evaluaciones"}${it.por?" · por "+esc(it.por):""}</p>
+ ${it.calle?`<p><b>Calle / camino:</b> ${esc(it.calle)}</p>`:""}
+ ${it.trabajos&&it.trabajos.length?`<p><b>Falta hacer:</b><br>${it.trabajos.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</p>`:""}
+ ${it.estimado?`<p><b>Tiempo estimado de reparación:</b> ${esc(it.estimado)}</p>`:""}
+ ${it.reparado?`<p><b>Reparado el:</b> ${fmtD(it.reparado)}</p>`:""}
+ ${it.notas?`<p style="white-space:pre-wrap">${esc(it.notas)}</p>`:""}
+ <p class="muted">${esc(pos)}${it.fuente?" · Fuente: "+esc(it.fuente):""} · Código ${esc(it.id)}</p>
+ <div class="row"><button type="button" class="pri" data-act="eval">Nueva evaluación</button><button type="button" data-act="edit">Editar datos</button></div>
+ <div class="row" style="margin-top:8px"><button type="button" data-act="move">Cambiar ubicación</button><button type="button" data-act="zoom">Ver en el mapa</button></div>
+ <h3>Historial (${(it.hist||[]).length})</h3>
+ ${(it.hist||[]).slice().reverse().map(h=>{const he=est(it.tipo,h.estado);return `<div class="hist" style="border-color:var(${he[2]})"><b>${fmtD(h.fecha)} · ${he[1]}</b>${h.por?` · ${esc(h.por)}`:""}${h.trabajos&&h.trabajos.length?`<br>Falta: ${h.trabajos.map(esc).join(", ")}`:""}${h.estimado?`<br>Estimado: ${esc(h.estimado)}`:""}${h.reparado?`<br>Reparado: ${fmtD(h.reparado)}`:""}${h.notas?`<br>${esc(h.notas)}`:""}${h.fotos&&h.fotos.length?`<div class="fotos">${h.fotos.map(f=>`<img data-foto="${esc(f)}" alt="Foto del ${fmtD(h.fecha)}" loading="lazy">`).join("")}</div>`:""}</div>`}).join("")||'<p class="muted">Todavía no hay evaluaciones.</p>'}
+ <p style="margin-top:20px"><button type="button" class="dan" data-act="del">Borrar registro</button></p>`,"item");
+}
+const km=l=>{let s=0;for(let i=1;i<l.length;i++)s+=map.distance(l[i-1],l[i]);return(s/1000).toFixed(2)};
+
+function evalForm(it){editing=true;
+ const opts=EST[it.tipo].map(e=>`<option value="${e[0]}" ${e[0]===it.estado?"selected":""}>${e[1]}</option>`).join("");
+ side(`<h2>Nueva evaluación</h2><p class="muted" style="margin:0">${esc(it.nombre)}</p>
+ <form id="fe">
+ <div class="row"><div><label for="e_fecha">Fecha</label><input id="e_fecha" type="date" value="${today()}" required></div>
+ <div><label for="e_estado">Estado</label><select id="e_estado">${opts}</select></div></div>
+ <label>Qué falta hacer</label><div class="checks">${TRAB[it.tipo].map((t,i)=>`<label><input type="checkbox" id="e_t${i}" value="${esc(t)}" ${(it.trabajos||[]).includes(t)?"checked":""}>${esc(t)}</label>`).join("")}</div>
+ <div class="row"><div><label for="e_est">Tiempo estimado de reparación</label><input id="e_est" placeholder="Ej.: 3 días, 2 semanas" value="${esc(it.estimado||"")}"></div>
+ <div><label for="e_rep">Fecha de reparación (si se reparó)</label><input id="e_rep" type="date" value="${esc(it.reparado||"")}"></div></div>
+ <label for="e_por">Evaluado por</label><input id="e_por" value="${esc(lastPor())}" autocomplete="name">
+ <label for="e_notas">Observaciones</label><textarea id="e_notas" placeholder="Ej.: tablones flojos en el lado norte, cuneta tapada 200 m"></textarea>
+ <label>Fotos</label><div class="row" style="align-items:center"><label class="fbtn" style="flex:none">Sacar foto<input id="e_cam" type="file" accept="image/*" capture="environment"></label><label class="fbtn" style="flex:none">Elegir de la galería<input id="e_gal" type="file" accept="image/*" multiple></label></div>
+ <div class="fotos" id="e_prev"></div>
+ <div class="row" style="margin-top:14px"><button class="pri" type="submit">Guardar evaluación</button><button type="button" data-act="back">Cancelar</button></div>
+ </form>`,"eval");
+ const fpend=[];
+ const addF=async e=>{for(const f of e.target.files){try{const b=await shrink(f);fpend.push(b);const im=document.createElement("img");im.alt="Foto nueva";im.src=URL.createObjectURL(b);$("e_prev").append(im)}catch(err){note(err.message)}}e.target.value=""};
+ $("e_cam").addEventListener("change",addF);$("e_gal").addEventListener("change",addF);
+ $("fe").addEventListener("submit",async ev=>{ev.preventDefault();
+  const sb=ev.submitter;if(sb)sb.disabled=true;const fotos=[];
+  for(const[k,b]of fpend.entries()){const pth=it.id.replace(/[^A-Za-z0-9_-]/g,"_")+"/"+Date.now()+"_"+k+".jpg";try{await idb.put("fotos",pth,{blob:b,up:false});fotoMem.set(pth,URL.createObjectURL(b));fotos.push(pth)}catch(e){note("No se pudo guardar una foto en el teléfono.")}}
+  const h={fotos,fecha:$("e_fecha").value,estado:$("e_estado").value,trabajos:TRAB[it.tipo].filter((t,i)=>$("e_t"+i).checked),estimado:$("e_est").value.trim(),reparado:$("e_rep").value,por:$("e_por").value.trim(),notas:$("e_notas").value.trim(),t:Date.now()};
+  if(h.estado==="reparado"&&!h.reparado)h.reparado=h.fecha;
+  try{localStorage.setItem("na_por",h.por)}catch(e){}
+  const hist=[...(it.hist||[]),h].sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||"")||a.t-b.t);
+  const last=hist[hist.length-1];
+  await save({...it,hist,estado:last.estado,fecha:last.fecha,trabajos:last.trabajos,estimado:last.estimado,reparado:last.reparado||it.reparado||"",por:last.por,notas:last.notas||it.notas});
+  openItem(it.id)});
+}
+const lastPor=()=>{try{return localStorage.getItem("na_por")||""}catch(e){return""}};
+
+function dataForm(it,isNew){editing=true;
+ const subs=[...SUB[it.tipo],...(it.sub&&!SUB[it.tipo].includes(it.sub)?[it.sub]:[])].map(s=>`<option ${s===it.sub?"selected":""}>${esc(s)}</option>`).join("");
+ const pos=it.lat!=null?`${it.lat}, ${it.lng}`:"";
+ side(`<h2>${isNew?"Nuevo":"Editar"}: ${TIPOS[it.tipo].toLowerCase()}</h2>
+ <form id="fd">
+ <label for="d_nombre">Nombre</label><input id="d_nombre" required value="${esc(it.nombre||"")}" placeholder="${it.tipo==="puente"?"Ej.: Puente arroyo Mbói Caé":it.tipo==="camino"?"Ej.: Tramo Colonia X – ruta":"Ej.: Escuela Básica N.º …"}">
+ <div class="row"><div><label for="d_sub">${it.tipo==="puente"?"Material":it.tipo==="camino"?"Tipo de calzada":"Tipo"}</label><select id="d_sub"><option value=""></option>${subs}</select></div>
+ <div><label for="d_calle">${it.tipo==="camino"?"Nombre de la calle (se ve en el mapa)":"Calle / camino / compañía"}</label><input id="d_calle" value="${esc(badName(it.calle)?"":it.calle)}" list="calles"><datalist id="calles">${[...new Set(items.map(i=>i.calle).filter(n=>!badName(n)))].sort().map(n=>`<option value="${esc(n)}">`).join("")}</datalist></div></div>
+ ${it.tipo==="camino"&&!isNew?`<div class="checks" style="margin-top:8px"><label><input type="checkbox" id="d_chain" checked>Poner el mismo nombre a los tramos sin nombre que siguen en línea</label></div>`:""}
+ ${it.tipo!=="camino"?`<label for="d_pos">Coordenadas (lat, long). Podés pegarlas desde OsmAnd</label><input id="d_pos" value="${esc(pos)}" placeholder="-27.2634, -55.6532" inputmode="decimal">`:""}
+ ${isNew?`<div class="row"><div><label for="d_estado">Estado actual</label><select id="d_estado">${EST[it.tipo].map(e=>`<option value="${e[0]}" ${e[0]===(it.estado||"sin")?"selected":""}>${e[1]}</option>`).join("")}</select></div><div><label for="d_fecha">Fecha de evaluación</label><input id="d_fecha" type="date" value="${today()}"></div></div>
+ <label>Qué falta hacer</label><div class="checks">${TRAB[it.tipo].map((t,i)=>`<label><input type="checkbox" id="d_t${i}" value="${esc(t)}">${esc(t)}</label>`).join("")}</div>
+ <label for="d_est">Tiempo estimado de reparación</label><input id="d_est" placeholder="Ej.: 3 días">`:""}
+ <label for="d_notas">Notas generales</label><textarea id="d_notas">${esc(it.notas||"")}</textarea>
+ <div class="row" style="margin-top:14px"><button class="pri" type="submit">Guardar</button><button type="button" data-act="${isNew?"close":"back"}">Cancelar</button></div>
+ </form>`,"data");
+ $("fd").addEventListener("submit",async ev=>{ev.preventDefault();
+  const o={...it,nombre:$("d_nombre").value.trim(),sub:$("d_sub").value,calle:$("d_calle").value.trim(),notas:$("d_notas").value.trim()};
+  if($("d_pos")){const p=parsePos($("d_pos").value);if(!p){$("d_pos").setCustomValidity("Escribí latitud y longitud, por ejemplo -27.2634, -55.6532");$("d_pos").reportValidity();return}o.lat=p[0];o.lng=p[1]}
+  if(isNew){o.estado=$("d_estado").value;o.fecha=o.estado==="sin"?"":$("d_fecha").value;o.trabajos=TRAB[it.tipo].filter((t,i)=>$("d_t"+i).checked);o.estimado=$("d_est").value.trim();o.por=lastPor();o.hist=o.estado==="sin"?[]:[{fecha:o.fecha,estado:o.estado,trabajos:o.trabajos,estimado:o.estimado,reparado:o.estado==="reparado"?o.fecha:"",por:o.por,notas:"Alta del registro",t:Date.now()}];if(o.estado==="reparado")o.reparado=o.fecha}
+  if(o.tipo==="camino"&&o.calle&&/sin nombre/i.test(o.nombre||""))o.nombre=o.calle+" ("+o.id+")";
+  await save(o);
+  if($("d_chain")?.checked&&o.calle){for(const t of chain(o))await save({...t,calle:o.calle,nombre:badName(t.calle)&&/sin nombre/i.test(t.nombre||"")?o.calle+" ("+t.id+")":t.nombre})}
+  openItem(o.id)});
+ $("d_pos")?.addEventListener("input",e=>e.target.setCustomValidity(""));
+}
+// tramos unidos por la punta y que siguen más o menos derecho (sin doblar más de 50°)
+function chain(o){const out=[],seen=new Set([o.id]),ends=it=>[[it.linea[0],it.linea[1]],[it.linea[it.linea.length-1],it.linea[it.linea.length-2]]];
+ const brg=(a,b)=>Math.atan2(b[1]-a[1],b[0]-a[0]);
+ let q=ends(o).map(e=>({p:e[0],dir:brg(e[1],e[0])}));
+ while(q.length){const{p,dir}=q.pop();let best=null,bd=1;
+  for(const t of items){if(t.tipo!=="camino"||seen.has(t.id)||!t.linea||t.linea.length<2||!badName(t.calle))continue;
+   for(const[e0,e1]of ends(t)){if(map.distance(p,e0)>20)continue;let d=Math.abs(((brg(e0,e1)-dir+Math.PI*3)%(Math.PI*2))-Math.PI);if(d<0.87&&d<bd){bd=d;best={t,e0}}}}
+  if(best){const t=best.t;seen.add(t.id);out.push(t);const far=map.distance(t.linea[0],best.e0)<21?[t.linea[t.linea.length-1],t.linea[t.linea.length-2]]:[t.linea[0],t.linea[1]];q.push({p:far[0],dir:brg(far[1],far[0])})}}
+ return out}
+function parsePos(s){const m=String(s).match(/(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)/);if(!m)return null;
+ let a=+m[1].replace(",","."),b=+m[2].replace(",",".");if(Math.abs(a)>Math.abs(b)&&Math.abs(a)>40)[a,b]=[b,a];
+ return Math.abs(a)<=90&&Math.abs(b)<=180?[a,b]:null}
+
+const act={
+ close:closeSide,
+ back:()=>openId?openItem(openId):closeSide(),
+ open:b=>{openItem(b.dataset.id);zoomTo(items.find(i=>i.id===b.dataset.id))},
+ eval:()=>evalForm(items.find(i=>i.id===openId)),
+ edit:()=>dataForm(items.find(i=>i.id===openId),false),
+ zoom:()=>zoomTo(items.find(i=>i.id===openId)),
+ move:()=>{const it=items.find(i=>i.id===openId);startDraw(it.tipo,it)},
+ del:b=>{if(b.dataset.sure){remove(openId);closeSide()}else{b.dataset.sure=1;b.textContent="Tocá de nuevo para confirmar"}},
+ delEj:b=>{if(b.dataset.sure){items.filter(i=>i.ejemplo).forEach(i=>remove(i.id));showList()}else{b.dataset.sure=1;b.textContent="Tocá de nuevo para borrar los ejemplos"}},
+ add:b=>startDraw(b.dataset.t,null),
+ impSave:()=>impSave()
+};
+function zoomTo(it){if(!it)return;if(it.linea)map.fitBounds(it.linea,{padding:[40,40],maxZoom:17});else if(it.lat!=null)map.setView([it.lat,it.lng],Math.max(map.getZoom(),16))}
+
+function showLeg(){
+ const cnt=k=>items.filter(i=>catOf(i)[0]===k).length;
+ side(`<div class="row" style="align-items:center"><h2 style="flex:1 1 auto">Referencias</h2><button type="button" data-act="close" style="flex:none">Cerrar</button></div>
+ <p class="muted">Cada tipo de lugar tiene su ícono. Tocá uno para ver solo ese tipo en el mapa.</p>
+ <div class="lg">${CAT.map(c=>`<button type="button" data-act="cat" data-k="${c[0]}" aria-pressed="${filt.cat===c[0]}"><span class="ic" style="${c[0]==="puente"||c[0]==="cruce"?"border-radius:6px":""}">${glyph(c,17,"#fff")}</span>${c[1]} (${cnt(c[0])})</button>`).join("")}</div>
+ ${filt.cat?'<p><button type="button" data-act="cat" data-k="">Mostrar todos los tipos</button></p>':""}
+ <h3>Color = estado de la última evaluación</h3>
+ <div class="lg">${[["--ok","Bueno / reparado"],["--reg","Regular"],["--prog","En reparación"],["--bad","Malo / falta reparar"],["--no","Intransitable"],["--na","Sin evaluar"]].map(e=>`<span class="state" style="font-weight:600;font-size:14px"><span class="dot" style="background:var(${e[0]});width:16px;height:16px"></span>${e[1]}</span>`).join("")}</div>
+ <p class="muted">Los puentes tienen forma de rombo y los edificios forma redonda. Los caminos sin evaluar se ven punteados. Al acercar el mapa aparecen los nombres.</p>`,"leg")}
+act.cat=b=>{filt.cat=b.dataset.k&&filt.cat!==b.dataset.k?b.dataset.k:null;if(filt.cat){const t=CAT.find(c=>c[0]===filt.cat);const tipo=["puente","cruce"].includes(t[0])?"puente":t[0]==="camino"?"camino":"estructura";filt.tipo.add(tipo)}drawFilters();render();showLeg()};
+$("bLeg").onclick=()=>sideMode==="leg"?closeSide():showLeg();
+$("bList").onclick=()=>sideMode==="list"?closeSide():showList();
+$("bAdd").onclick=()=>side(`<div class="row" style="align-items:center"><h2 style="flex:1 1 auto">¿Qué querés agregar?</h2><button type="button" data-act="close" style="flex:none">Cerrar</button></div>
+ <p class="muted">Mové el mapa hasta que la cruz quede sobre el lugar. Para un camino, fijá un punto en cada curva o cruce.</p>
+ <div style="display:grid;gap:8px">${Object.entries(TIPOS).map(([k,v])=>`<button type="button" data-act="add" data-t="${k}">${v}</button>`).join("")}</div>
+ <p class="muted">¿Marcaste lugares en Google Earth u OsmAnd? Guardalos como KMZ, KML o GPX y usá “Importar”.</p>`,"add");
+
+// ---- drawing with crosshair
+let draw=null;
+function startDraw(tipo,it){closeSide();draw={tipo,it,pts:[]};$("cross").style.display="block";$("drawbar").style.display="flex";$("fab").style.display="none";
+ const line=tipo==="camino";$("dEnd").style.display=line?"":"none";$("dUndo").style.display=line?"":"none";
+ $("dPt").textContent=line?"Agregar punto":"Fijar aquí";
+ if(it&&it.lat!=null)map.setView([it.lat,it.lng],Math.max(map.getZoom(),16));
+ drawMsg()}
+function drawMsg(){const line=draw.tipo==="camino";$("drawMsg").textContent=line?`Tramo de camino: ${draw.pts.length} punto(s)${draw.pts.length>1?" · "+km(draw.pts)+" km":""}. Mové el mapa y agregá puntos a lo largo del camino.`:"Ubicá la cruz roja sobre el "+TIPOS[draw.tipo].toLowerCase()+" y tocá Fijar aquí."}
+function redrawTmp(){drawL.clearLayers();if(draw.pts.length)L.polyline(draw.pts,{color:"#c62828",weight:4,dashArray:"6 6"}).addTo(drawL);draw.pts.forEach(p=>L.circleMarker(p,{radius:5,color:"#c62828"}).addTo(drawL))}
+function endDraw(){draw=null;drawL.clearLayers();$("cross").style.display="none";$("drawbar").style.display="none";$("fab").style.display=""}
+$("dPt").onclick=()=>{const c=map.getCenter(),p=[+c.lat.toFixed(6),+c.lng.toFixed(6)];
+ if(draw.tipo!=="camino"){const d=draw;endDraw();if(d.it){save({...d.it,lat:p[0],lng:p[1]}).then(()=>openItem(d.it.id))}else dataForm({id:newId(d.tipo),tipo:d.tipo,lat:p[0],lng:p[1]},true);return}
+ draw.pts.push(p);redrawTmp();drawMsg()};
+$("dUndo").onclick=()=>{draw.pts.pop();redrawTmp();drawMsg()};
+$("dEnd").onclick=()=>{if(draw.pts.length<2){$("drawMsg").textContent="Hacen falta al menos 2 puntos.";return}const d=draw;endDraw();
+ if(d.it)save({...d.it,linea:d.pts}).then(()=>openItem(d.it.id));else dataForm({id:newId("camino"),tipo:"camino",linea:d.pts},true)};
+$("dCancel").onclick=()=>{const d=draw;endDraw();if(d.it)openItem(d.it.id)};
+const PRE={puente:"PTE",camino:"CAM",estructura:"EDI"};
+const newId=t=>{const p=PRE[t]||"REG";let n=0;for(const i of items){const m=String(i.id).match(new RegExp("^"+p+"-(\\d+)$"));if(m)n=Math.max(n,+m[1])}return p+"-"+String(n+1).padStart(3,"0")};
+
+// ---- import GPX / KML / GeoJSON (OsmAnd)
+let imp=[];
+$("bImp").onclick=()=>$("fImp").click();
+$("fImp").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+ let txt;imp=[];
+ try{
+  const buf=await f.arrayBuffer(),u8=new Uint8Array(buf);
+  txt=(u8[0]===0x50&&u8[1]===0x4b)?await kmzText(buf):new TextDecoder().decode(u8);
+  if(/^\s*[{[]/.test(txt)){const g=JSON.parse(txt);for(const ft of g.features||[]){const gm=ft.geometry||{},n=(ft.properties||{}).name||"";
+    if(gm.type==="Point")imp.push({n,pt:[gm.coordinates[1],gm.coordinates[0]]});
+    if(gm.type==="LineString")imp.push({n,ln:gm.coordinates.map(c=>[c[1],c[0]])});
+    if(gm.type==="MultiLineString")gm.coordinates.forEach(l=>imp.push({n,ln:l.map(c=>[c[1],c[0]])}))}}
+  else{const x=new DOMParser().parseFromString(txt,"application/xml");const tx=(el,s)=>el.getElementsByTagName(s)[0]?.textContent?.trim()||"";
+   for(const w of x.getElementsByTagName("wpt"))imp.push({n:tx(w,"name"),d:tx(w,"desc"),pt:[+w.getAttribute("lat"),+w.getAttribute("lon")]});
+   for(const t of [...x.getElementsByTagName("trk"),...x.getElementsByTagName("rte")]){const n=tx(t,"name");const segs=t.getElementsByTagName("trkseg").length?[...t.getElementsByTagName("trkseg")]:[t];
+    for(const s of segs){const ps=[...s.querySelectorAll("trkpt,rtept")].map(p=>[+p.getAttribute("lat"),+p.getAttribute("lon")]);if(ps.length>1)imp.push({n,ln:simplify(ps)})}}
+   const cs=el=>el.textContent.trim().split(/\s+/).filter(Boolean).map(s=>{const[a,b]=s.split(",");return[+b,+a]});
+   for(const pm of x.getElementsByTagName("Placemark")){const n=tx(pm,"name"),d=plain(tx(pm,"description"));
+    for(const pc of pm.querySelectorAll("Point coordinates")){const p=cs(pc)[0];if(p)imp.push({n,d,pt:p})}
+    for(const lc of pm.querySelectorAll("LineString coordinates")){const ps=cs(lc);if(ps.length>1)imp.push({n,d,ln:simplify(ps)})}
+    for(const pg of pm.querySelectorAll("Polygon")){const ob=pg.querySelector("outerBoundaryIs coordinates")||pg.querySelector("coordinates");if(!ob)continue;const ps=cs(ob);if(ps.length<3)continue;
+     const c=L.polygon(ps).getBounds().getCenter();imp.push({n,d:(d?d+" · ":"")+"Área marcada en Google Earth",pt:[c.lat,c.lng],area:ps})}
+    const tr=[...pm.getElementsByTagName("gx:coord")].map(e=>{const[a,b]=e.textContent.trim().split(/\s+/);return[+b,+a]});if(tr.length>1)imp.push({n,d,ln:simplify(tr)})}}
+ }catch(err){side(`<h2>No pude leer el archivo</h2><p>${esc(err.message)}</p><button type="button" data-act="close">Cerrar</button>`,"imp");return}
+ imp=imp.filter(i=>(i.pt&&isFinite(i.pt[0])&&isFinite(i.pt[1]))||i.ln);
+ if(!imp.length){side(`<h2>Sin puntos ni recorridos</h2><p>El archivo no tiene puntos, líneas, áreas ni recorridos.</p><button type="button" data-act="close">Cerrar</button>`,"imp");return}
+ drawL.clearLayers();imp.forEach(i=>i.area&&L.polygon(i.area,{color:"#c62828",weight:2,fillOpacity:.1}).addTo(drawL));imp.forEach(i=>i.pt?L.circleMarker(i.pt,{radius:6,color:"#c62828"}).addTo(drawL):L.polyline(i.ln,{color:"#c62828",dashArray:"5 5"}).addTo(drawL));
+ map.fitBounds(drawL.getLayers().map(l=>l.getLatLng?[l.getLatLng()]:l.getLatLngs()).flat(),{padding:[30,30],maxZoom:16});
+ side(`<h2>Importar ${imp.length} elemento(s)</h2><p class="muted">Elegí qué es cada uno. Se guardan como “Sin evaluar” y después cargás la evaluación.</p>
+ ${imp.map((i,k)=>`<div style="border-bottom:1px solid var(--line);padding:8px 0"><label style="margin:0;color:var(--ink)"><input type="checkbox" id="im_c${k}" checked style="width:auto;min-height:0"> ${esc(i.n||(i.pt?"Punto":"Recorrido")+" "+(k+1))} <span class="muted">${i.area?"área (se guarda su centro)":i.pt?"punto":"línea, "+km(i.ln)+" km"}</span></label>
+ <select id="im_t${k}" aria-label="Tipo">${(i.pt?["puente","estructura"]:["camino"]).map(t=>`<option value="${t}" ${guess(i)===t?"selected":""}>${TIPOS[t]}</option>`).join("")}</select></div>`).join("")}
+ <div class="row" style="margin-top:12px"><button type="button" class="pri" data-act="impSave">Guardar</button><button type="button" data-act="close">Cancelar</button></div>`,"imp");
+});
+const plain=h=>h&&/[<&]/.test(h)?(new DOMParser().parseFromString(h,"text/html").body.textContent||"").trim():h;
+// KMZ = zip with a .kml inside (Google Earth "Guardar lugar como")
+async function kmzText(buf){const dv=new DataView(buf);let e=buf.byteLength-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error("El KMZ está dañado");
+ let p=dv.getUint32(e+16,true);const n=dv.getUint16(e+10,true);let best=null;
+ for(let i=0;i<n;i++){const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),fl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+  const name=new TextDecoder().decode(new Uint8Array(buf,p+46,fl));if(/\.kml$/i.test(name)&&(!best||/^doc\.kml$/i.test(name)))best={m,cs,lo};p+=46+fl+xl+cl}
+ if(!best)throw new Error("El KMZ no tiene ningún archivo KML adentro");
+ const lo=best.lo,st=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),raw=new Uint8Array(buf,st,best.cs);
+ if(best.m===0)return new TextDecoder().decode(raw);
+ if(typeof DecompressionStream==="undefined")throw new Error("Este navegador no abre KMZ. Exportá como KML desde Google Earth.");
+ return await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text()}
+const guess=i=>i.ln?"camino":/escuela|colegio|usf|salud|munic|iglesia|capilla|plaza|comisar/i.test(i.n+" "+(i.d||""))?"estructura":"puente";
+function simplify(ps){if(ps.length<200)return ps.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]);const out=[ps[0]];for(const p of ps){if(map.distance(out[out.length-1],p)>15)out.push(p)}out.push(ps[ps.length-1]);return out.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)])}
+async function impSave(){const sel=imp.map((i,k)=>[i,k]).filter(([i,k])=>$("im_c"+k).checked);
+ for(const[i,k]of sel){const t=$("im_t"+k).value;const o={id:newId(t),tipo:t,nombre:i.n||TIPOS[t],notas:i.d||"",estado:"sin",hist:[],sub:t==="estructura"?(SUB.estructura.find(s=>i.n&&i.n.toLowerCase().includes(s.split(" ")[0].toLowerCase()))||""):""};
+  if(i.pt){o.lat=+i.pt[0].toFixed(6);o.lng=+i.pt[1].toFixed(6)}else o.linea=i.ln;await save(o)}
+ drawL.clearLayers();imp=[];showList()}
+
+// ---- storage: everything is saved first on the phone (IndexedDB) and uploaded to Supabase when there is signal
+const SB="https://spsfrepcsnxjqmwlckkq.supabase.co",KEY="sb_publishable_sCek0Zow3BXW7p5x8wLnRw_lvT1owlT",BUCKET="na-fotos";
+const idb=(()=>{let p;const open=()=>p||(p=new Promise((ok,no)=>{const r=indexedDB.open("na_mapa",1);
+  r.onupgradeneeded=()=>{const d=r.result;for(const s of["docs","outbox","fotos","kv"])if(!d.objectStoreNames.contains(s))d.createObjectStore(s)};
+  r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}));
+ const tx=async(s,m,f)=>{const d=await open();return new Promise((ok,no)=>{const t=d.transaction(s,m);let res;const q=f(t.objectStore(s));if(q)q.onsuccess=()=>res=q.result;t.oncomplete=()=>ok(res);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error)})};
+ return{get:(s,k)=>tx(s,"readonly",st=>st.get(k)),put:(s,k,v)=>tx(s,"readwrite",st=>st.put(v,k)),del:(s,k)=>tx(s,"readwrite",st=>st.delete(k)),
+  all:async s=>{const d=await open();return new Promise((ok,no)=>{const out=[];const t=d.transaction(s);const c=t.objectStore(s).openCursor();c.onsuccess=()=>{const x=c.result;if(x){out.push([x.key,x.value]);x.continue()}};t.oncomplete=()=>ok(out);t.onerror=()=>no(t.error)})}}})();
+let docs=new Map(),outbox=new Map(),ses=null,editor=null,syncing=false,syncErr="";
+try{ses=JSON.parse(localStorage.getItem("na_ses")||"null")}catch(e){}
+const setSes=s=>{ses=s?{access_token:s.access_token,refresh_token:s.refresh_token,expires_at:s.expires_at||Math.floor(Date.now()/1000)+(s.expires_in||3600),email:s.user?.email||s.email||ses?.email||""}:null;try{s?localStorage.setItem("na_ses",JSON.stringify(ses)):localStorage.removeItem("na_ses")}catch(e){}};
+async function authReq(body,grant){const r=await fetch(SB+"/auth/v1/token?grant_type="+grant,{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
+ const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error_description||j.msg||j.message||("Error "+r.status));e.status=r.status;throw e}return j}
+async function token(){if(!ses)return null;if(Date.now()/1000<ses.expires_at-90)return ses.access_token;
+ try{setSes(await authReq({refresh_token:ses.refresh_token},"refresh_token"));return ses.access_token}
+ catch(e){if(e.status===400||e.status===401){setSes(null);editor=null;showSync()}return null}}
+const H=(tk,x)=>({apikey:KEY,Authorization:"Bearer "+(tk||KEY),...x});
+async function checkEditor(){const tk=await token();if(!tk){editor=null;return}
+ try{const r=await fetch(SB+"/rest/v1/rpc/na_es_editor",{method:"POST",headers:H(tk,{"Content-Type":"application/json"}),body:"{}"});if(r.ok){editor=await r.json()===true;try{localStorage.setItem("na_ed",editor?"1":"0")}catch(e){}}}catch(e){}}
+try{editor=ses?localStorage.getItem("na_ed")==="1":null}catch(e){}
+const clean=o=>JSON.parse(JSON.stringify(o));
+const lastOf=h=>{const s=[...h].sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||"")||(a.t||0)-(b.t||0));return s};
+// a change made offline must not erase an evaluation someone else uploaded meanwhile: join both histories
+function mergeHist(srv,loc){if(!srv||!srv.hist||!srv.hist.length)return loc;const k=h=>(h.t||"")+"|"+(h.fecha||"")+"|"+(h.estado||"");
+ const m=new Map();for(const h of srv.hist)m.set(k(h),h);for(const h of loc.hist||[])m.set(k(h),h);const hist=lastOf([...m.values()]);const l=hist[hist.length-1];
+ return{...loc,hist,estado:l.estado,fecha:l.fecha,trabajos:l.trabajos,estimado:l.estimado,reparado:l.reparado||loc.reparado||"",por:l.por}}
+async function pull(){let last="";try{last=(await idb.get("kv","last"))||""}catch(e){}
+ const r=await fetch(SB+"/rest/v1/na_items?select=id,data,borrado,updated_at&order=updated_at.asc"+(last?"&updated_at=gte."+encodeURIComponent(last):""),{headers:H(await token())});
+ if(!r.ok)throw new Error("No se pudo leer la base ("+r.status+")");const rows=await r.json();
+ for(const row of rows){docs.set(row.id,row);await idb.put("docs",row.id,row);last=row.updated_at}
+ if(last)await idb.put("kv","last",last);return rows.length}
+async function pushFotos(tk){let n=0;for(const[p,f]of await idb.all("fotos")){if(f.up)continue;
+  const r=await fetch(SB+"/storage/v1/object/"+BUCKET+"/"+p,{method:"POST",headers:H(tk,{"Content-Type":f.blob.type||"image/jpeg","x-upsert":"true"}),body:f.blob});
+  if(r.ok||r.status===409){await idb.put("fotos",p,{...f,up:true});n++}else throw new Error("No se pudo subir una foto ("+r.status+")")}return n}
+async function sync(){if(syncing||!navigator.onLine)return;syncing=true;syncErr="";showSync();
+ try{await pull();
+  if(outbox.size||(await idb.all("fotos")).some(([k,f])=>!f.up)){
+   const tk=await token();
+   if(!tk)syncErr="Entrá con tu cuenta para subir los cambios";
+   else{if(editor===null||editor===false)await checkEditor();
+    if(editor===false)syncErr="Tu cuenta no tiene permiso para guardar en el mapa";
+    else{await pushFotos(tk);
+     for(const[id,op]of[...outbox]){const srv=docs.get(id);let data=op.data;if(!op.del&&srv&&!srv.borrado)data=mergeHist(srv.data,data);
+      const r=await fetch(SB+"/rest/v1/na_items?on_conflict=id",{method:"POST",headers:H(tk,{"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify({id,data,borrado:!!op.del})});
+      if(!r.ok){if(r.status===401||r.status===403){editor=r.status===403?false:editor;throw new Error(r.status===403?"Tu cuenta no tiene permiso para guardar":"Volvé a entrar con tu cuenta")}throw new Error("No se pudo subir "+id+" ("+r.status+")")}
+      const[row]=await r.json();if(row){docs.set(id,row);await idb.put("docs",id,row)}
+      const cur=outbox.get(id);if(cur&&cur.t===op.t){outbox.delete(id);await idb.del("outbox",id)}}}}}
+  merge()}
+ catch(e){syncErr=!navigator.onLine?"":e instanceof TypeError?"No hay conexión con la nube":e.message;}
+ finally{syncing=false;showSync()}}
+async function showSync(){let nf=0;try{nf=(await idb.all("fotos")).filter(([k,f])=>!f.up).length}catch(e){}
+ const n=outbox.size,b=$("bCuenta");if(b)b.textContent=ses?"Cuenta":"Entrar";
+ const t=syncing?"Sincronizando…":!navigator.onLine?(n||nf?`Sin señal · ${n} cambio(s)${nf?" y "+nf+" foto(s)":""} guardados en el teléfono`:"Sin señal · todo guardado"):syncErr?syncErr+(n||nf?` · ${n+nf} pendiente(s)`:""):n||nf?`${n} cambio(s)${nf?", "+nf+" foto(s)":""} por subir`:"Todo subido a la nube";
+ const s=$("sync");s.textContent=t;s.dataset.k=syncing?"run":!navigator.onLine?"off":syncErr||n||nf?"warn":"ok"}
+async function save(o){const i=items.findIndex(x=>x.id===o.id);if(i>=0)items[i]=o;else items.push(o);render();
+ const{id,...body}=o;const op={data:clean(body),t:Date.now()};outbox.set(id,op);
+ try{await idb.put("outbox",id,op)}catch(e){note("No se pudo guardar en el teléfono: "+e.message)}
+ showSync();sync()}
+async function remove(id){const it=items.find(i=>i.id===id);items=items.filter(i=>i.id!==id);render();
+ const{id:_,...body}=it||{};const op={del:true,data:clean(body),t:Date.now()};outbox.set(id,op);try{await idb.put("outbox",id,op)}catch(e){}showSync();sync()}
+function merge(){const m=new Map(seed.map(x=>[x.id,x]));
+ for(const[id,r]of docs){if(r.borrado)m.delete(id);else m.set(id,{id,...r.data})}
+ for(const[id,op]of outbox){if(op.del)m.delete(id);else m.set(id,{id,...op.data})}
+ items=[...m.values()];render();
+ if(!editing){if(sideMode==="item"&&openId)openItem(openId);else if(sideMode==="list")showList()}}
+
+// ---- fotos
+const fotoMem=new Map();
+async function fotoSrc(p){if(fotoMem.has(p))return fotoMem.get(p);let u=SB+"/storage/v1/object/public/"+BUCKET+"/"+p;
+ try{const f=await idb.get("fotos",p);if(f&&f.blob)u=URL.createObjectURL(f.blob)}catch(e){}fotoMem.set(p,u);return u}
+function hydrateFotos(root){root.querySelectorAll("img[data-foto]").forEach(async im=>{im.src=await fotoSrc(im.dataset.foto)})}
+function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const M=1600,s=Math.min(1,M/Math.max(im.width,im.height));
+  const c=document.createElement("canvas");c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
+  c.toBlob(b=>b?ok(b):no(new Error("No se pudo procesar la foto")),"image/jpeg",.78)};im.onerror=()=>{URL.revokeObjectURL(u);no(new Error("Formato de foto no soportado"))};im.src=u})}
+function lightbox(src){const d=document.createElement("div");d.id="lbx";d.innerHTML=`<img alt="Foto de la evaluación"><button type="button">Cerrar</button>`;d.querySelector("img").src=src;d.addEventListener("click",()=>d.remove());document.body.append(d)}
+document.addEventListener("click",e=>{const im=e.target.closest("img[data-foto]");if(im&&im.src)lightbox(im.src)});
+
+// ---- cuenta
+function showCuenta(){
+ if(ses){side(`<div class="row" style="align-items:center"><h2 style="flex:1 1 auto">Tu cuenta</h2><button type="button" data-act="close" style="flex:none">Cerrar</button></div>
+  <p>Entraste como <b>${esc(ses.email)}</b>.</p>
+  <p class="muted">${editor===false?"Esta cuenta puede ver el mapa pero no guardar cambios. Pedí que la agreguen como editora.":"Podés cargar evaluaciones y fotos aunque no tengas señal: quedan guardadas en el teléfono y se suben solas cuando vuelve internet."}</p>
+  <p id="cSync" class="muted"></p>
+  <div class="row"><button type="button" class="pri" data-act="syncNow">Subir ahora</button><button type="button" data-act="logout">Salir de la cuenta</button></div>
+  <h3>Mapa sin señal</h3><p class="muted" id="offInfo">Revisando…</p>`,"cuenta");offInfo();$("cSync").textContent=$("sync").textContent;return}
+ side(`<div class="row" style="align-items:center"><h2 style="flex:1 1 auto">Entrar</h2><button type="button" data-act="close" style="flex:none">Cerrar</button></div>
+ <p class="muted">Cualquiera puede ver el mapa. Para cargar evaluaciones entrá con tu cuenta (la misma de Control de Obra). Hace falta señal solo para entrar la primera vez.</p>
+ <form id="fl"><label for="l_mail">Correo</label><input id="l_mail" type="email" autocomplete="username" required>
+ <label for="l_pass">Contraseña</label><input id="l_pass" type="password" autocomplete="current-password" required>
+ <p id="l_err" class="muted" style="color:var(--no)"></p>
+ <div class="row"><button class="pri" type="submit">Entrar</button></div></form>`,"cuenta");
+ $("fl").addEventListener("submit",async ev=>{ev.preventDefault();const b=ev.submitter;b.disabled=true;$("l_err").textContent="";
+  try{setSes(await authReq({email:$("l_mail").value.trim(),password:$("l_pass").value},"password"));editor=null;await checkEditor();showSync();showCuenta();sync()}
+  catch(e){$("l_err").textContent=!navigator.onLine?"Necesitás señal para entrar la primera vez.":/invalid/i.test(e.message)?"Correo o contraseña incorrectos.":e.message}
+  finally{b.disabled=false}})}
+act.syncNow=()=>{sync().then(()=>$("cSync")&&($("cSync").textContent=$("sync").textContent))};
+act.logout=b=>{if(outbox.size&&!b.dataset.sure){b.dataset.sure=1;b.textContent=`Hay ${outbox.size} cambio(s) sin subir. Tocá de nuevo para salir igual`;return}
+ setSes(null);editor=null;showSync();showCuenta()};
+async function offInfo(){const el=$("offInfo");if(!el)return;if(!("caches"in window)||!navigator.serviceWorker){el.textContent="Este navegador no guarda el mapa para usar sin señal.";return}
+ const t=satList().length,c=await caches.open(SATC),n=(await c.keys()).length;
+ el.textContent=n>=t&&t?`Listo: el mapa, las imágenes satelitales (${t} mosaicos) y los registros quedan guardados en este teléfono.`:`Descargando imágenes satelitales para usar sin señal: ${n} de ${t}. Dejá la página abierta con señal.`}
+$("bCuenta").onclick=()=>sideMode==="cuenta"?closeSide():showCuenta();
+
+// ---- satellite + app saved in the phone (service worker)
+const SATC="na-sat-v1";
+const satList=()=>PK.idx?[...new Set(Object.entries(PK.idx.blocks).flatMap(([z,a])=>a.map(k=>"satpk/"+z+"_"+k+".jpg")))]:[];
+async function cacheSat(){if(!("caches"in window))return;await pkIdx;const c=await caches.open(SATC);
+ for(const u of satList()){if(!navigator.onLine)break;if(await c.match(u))continue;try{const r=await fetch(u);if(r.ok)await c.put(u,r)}catch(e){break}if(sideMode==="cuenta")offInfo()}if(sideMode==="cuenta")offInfo()}
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").then(()=>cacheSat()).catch(()=>{});
+
+// ---- GPS
+let gps=null,gpsL=null,gpsWatch=null,gpsFollow=false;
+function gpsStart(follow){gpsFollow=follow;if(!navigator.geolocation){note("Este teléfono no da la ubicación GPS.");return}
+ if(gpsWatch!=null){if(gps&&follow)map.setView(gps.ll,Math.max(map.getZoom(),17));return}
+ note("Buscando tu ubicación…");
+ gpsWatch=navigator.geolocation.watchPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];const first=!gps;gps={ll,acc:p.coords.accuracy};
+  if(!gpsL)gpsL=L.layerGroup([L.circle(ll,{radius:gps.acc,color:"#2f7fd1",weight:1,fillOpacity:.12,interactive:false}),L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#2f7fd1",fillOpacity:1,interactive:false})]).addTo(map);
+  else gpsL.getLayers().forEach(l=>{l.setLatLng(ll);if(l.setRadius&&l instanceof L.Circle)l.setRadius(gps.acc)});
+  if(first){if(/ubicación/.test($("note").textContent))note("");if(gpsFollow)map.setView(ll,Math.max(map.getZoom(),17))}
+  document.querySelectorAll(".gpsacc").forEach(e=>e.textContent=`± ${Math.round(gps.acc)} m`)},
+ e=>{note(e.code===1?"No diste permiso para usar la ubicación. Activalo en el navegador.":"No se pudo obtener la ubicación GPS.");navigator.geolocation.clearWatch(gpsWatch);gpsWatch=null},
+ {enableHighAccuracy:true,maximumAge:5000,timeout:30000})}
+const Gps=L.Control.extend({options:{position:"topleft"},onAdd(){const b=L.DomUtil.create("button","gpsb");b.type="button";b.title="Mi ubicación";b.setAttribute("aria-label","Mi ubicación");
+ b.innerHTML=`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>`;
+ L.DomEvent.disableClickPropagation(b);b.addEventListener("click",()=>gpsStart(true));return b}});
+new Gps().addTo(map);
+$("dGps").onclick=()=>{if(!gps){gpsStart(true);$("drawMsg").textContent="Buscando tu ubicación GPS… tocá de nuevo cuando aparezca el punto azul.";return}map.setView(gps.ll,Math.max(map.getZoom(),17));$("dPt").click()};
+
+// ---- start
+(async()=>{
+ try{for(const[id,r]of await idb.all("docs"))docs.set(id,r);for(const[id,op]of await idb.all("outbox"))outbox.set(id,op)}catch(e){note("Este navegador no deja guardar datos en el teléfono (¿modo incógnito?). Los cambios solo se suben si hay señal.")}
+ merge();showSync();sync();
+})();
+fetch("items.json").then(r=>r.ok?r.json():[]).then(a=>{seed=Array.isArray(a)?a.filter(x=>x&&x.id&&TIPOS[x.tipo]):[];merge()}).catch(()=>{});
+addEventListener("online",()=>{showSync();sync();cacheSat()});addEventListener("offline",showSync);
+setInterval(()=>{if(navigator.onLine&&!syncing)sync()},90000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync()});
+drawFilters();render();
+}
+
+</script>
+</body>
+</html>
