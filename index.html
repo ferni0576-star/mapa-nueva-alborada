@@ -102,6 +102,9 @@ body.sat #map{background:#2a2f25}
 #lbx img{max-width:100%;max-height:calc(100% - 70px);object-fit:contain}
 .fbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:10px;background:var(--field);border:1px dashed var(--mute);color:var(--ink);font-weight:600;margin:0;cursor:pointer}
 .fbtn input{display:none}
+#gview{position:absolute;inset:0;z-index:650;background:var(--bg);display:flex;flex-direction:column}#gview[hidden]{display:none}
+#gview .gbar{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line)}#gview .gbar b{flex:1;font-size:14px}
+#gview iframe{flex:1;border:0;width:100%}
 </style>
 </head>
 <body>
@@ -122,6 +125,7 @@ body.sat #map{background:#2a2f25}
   <button id="bAdd" class="pri" type="button">+ Agregar</button>
  </div>
  <div id="drawbar"><p id="drawMsg"></p><button id="dPt" class="pri" type="button">Fijar aquí</button><button id="dGps" type="button">Usar mi GPS</button><button id="dUndo" type="button">Deshacer</button><button id="dEnd" class="pri" type="button">Terminar</button><button id="dCancel" type="button">Cancelar</button></div>
+ <div id="gview" hidden><div class="gbar"><b id="gtit">Vista de Google</b><button type="button" id="gBack" class="pri">Volver al mapa</button></div><iframe id="gfr" title="Imagen satelital de Google" referrerpolicy="no-referrer-when-downgrade" loading="lazy"></iframe></div>
  <aside id="side" class="hide"><div class="pad" id="sideIn"></div></aside>
 </main>
 
@@ -214,8 +218,13 @@ async function setMode(m){if(m==="google"){try{const g=await googleLayer();if(!g
  if(gl)gl.setStyle(baseStyle);
  document.querySelectorAll("#capas button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===m))}
 const Capas=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("div");d.id="capas";
- d.innerHTML=[["sat","Satélite"],["satcalles","Satélite + calles"],["mapa","Mapa"],...(GKEY?[["google","Google"]]:[])].map(([k,v])=>`<button type="button" data-m="${k}" aria-pressed="false">${v}</button>`).join("");
- L.DomEvent.disableClickPropagation(d);d.addEventListener("click",e=>{const b=e.target.closest("button");if(b)setMode(b.dataset.m)});return d}});
+ d.innerHTML=[["sat","Satélite"],["satcalles","Satélite + calles"],["mapa","Mapa"],...(GKEY?[["google","Google"]]:[]),["gview","Google (nítido)"]].map(([k,v])=>`<button type="button" data-m="${k}" aria-pressed="false">${v}</button>`).join("");
+ L.DomEvent.disableClickPropagation(d);d.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.m==="gview"){const c=map.getCenter();gView(c.lat,c.lng,"Centro del mapa")}else setMode(b.dataset.m)});return d}});
+// Google sin clave: mapa insertado oficial de Google ("Compartir → Insertar mapa"), solo con señal
+function gView(lat,lng,tit){if(!navigator.onLine){note("La vista de Google necesita señal. Sin señal usá el satélite guardado.");return}
+ const z=Math.min(20,Math.max(17,map.getZoom()+1));$("gtit").textContent="Google · "+(tit||"")+" · "+lat.toFixed(5)+", "+lng.toFixed(5);
+ $("gfr").src="https://maps.google.com/maps?q="+lat.toFixed(6)+","+lng.toFixed(6)+"&t=k&z="+z+"&hl=es&output=embed";$("gview").hidden=false}
+$("gBack").onclick=()=>{$("gview").hidden=true;$("gfr").src="about:blank"};
 new Capas().addTo(map);
 setMode(mode);
 fetch("base.geojson").then(r=>r.ok?r.json():null).then(g=>{
@@ -313,7 +322,7 @@ function openItem(id){const it=items.find(i=>i.id===id);if(!it)return;openId=id;
  <p class="muted">${esc(pos)}${it.fuente?" · Fuente: "+esc(it.fuente):""} · Código ${esc(it.id)}</p>
  <div class="row"><button type="button" class="pri" data-act="eval">Nueva evaluación</button><button type="button" data-act="edit">Editar datos</button></div>
  <div class="row" style="margin-top:8px"><button type="button" data-act="move">Cambiar ubicación</button><button type="button" data-act="zoom">Ver en el mapa</button></div>
- <div class="row" style="margin-top:8px"><button type="button" data-act="gmaps">Abrir en Google Maps</button></div>
+ <div class="row" style="margin-top:8px"><button type="button" data-act="gview">Ver con imagen de Google</button><button type="button" data-act="gmaps">Abrir en la app Google Maps</button></div>
  <h3>Historial (${(it.hist||[]).length})</h3>
  ${(it.hist||[]).slice().reverse().map(h=>{const he=est(it.tipo,h.estado);return `<div class="hist" style="border-color:var(${he[2]})"><b>${fmtD(h.fecha)} · ${he[1]}</b>${h.por?` · ${esc(h.por)}`:""}${h.trabajos&&h.trabajos.length?`<br>Falta: ${h.trabajos.map(esc).join(", ")}`:""}${h.estimado?`<br>Estimado: ${esc(h.estimado)}`:""}${h.reparado?`<br>Reparado: ${fmtD(h.reparado)}`:""}${h.notas?`<br>${esc(h.notas)}`:""}${h.fotos&&h.fotos.length?`<div class="fotos">${h.fotos.map(f=>`<img data-foto="${esc(f)}" alt="Foto del ${fmtD(h.fecha)}" loading="lazy">`).join("")}</div>`:""}</div>`}).join("")||'<p class="muted">Todavía no hay evaluaciones.</p>'}
  <p style="margin-top:20px"><button type="button" class="dan" data-act="del">Borrar registro</button></p>`,"item");
@@ -403,6 +412,7 @@ const act={
  add:b=>startDraw(b.dataset.t,null),
  impSave:()=>impSave()
 };
+act.gview=()=>{const it=items.find(i=>i.id===openId);if(!it)return;const p=it.lat!=null?[it.lat,it.lng]:it.linea?it.linea[Math.floor(it.linea.length/2)]:null;if(p){if(innerWidth<=760)closeSide();gView(p[0],p[1],it.nombre||it.id)}};
 act.gmaps=()=>{const it=items.find(i=>i.id===openId);if(!it)return;const p=it.lat!=null?[it.lat,it.lng]:it.linea?it.linea[Math.floor(it.linea.length/2)]:null;if(p)window.open("https://www.google.com/maps/search/?api=1&query="+p[0]+","+p[1],"_blank","noopener")};
 function zoomTo(it){if(!it)return;if(it.linea)map.fitBounds(it.linea,{padding:[40,40],maxZoom:17});else if(it.lat!=null)map.setView([it.lat,it.lng],Math.max(map.getZoom(),16))}
 
