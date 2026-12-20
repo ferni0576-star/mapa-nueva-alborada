@@ -113,6 +113,7 @@ body.sat #map{background:#2a2f25}
  <button id="bCuenta" type="button">Entrar</button>
  <button id="bList" type="button">Lista</button>
  <button id="bLeg" type="button">Referencias</button>
+ <button id="bGE" type="button">Google Earth</button>
  <button id="bImp" type="button" title="Archivos KMZ o KML de Google Earth, GPX de OsmAnd">Importar</button>
  <input id="fImp" type="file" accept=".gpx,.kml,.kmz,.geojson,.json,application/gpx+xml,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz" hidden>
 </header>
@@ -130,6 +131,7 @@ body.sat #map{background:#2a2f25}
 </main>
 
 <script src="vendor/leaflet.js"></script>
+<script src="kml.js"></script>
 <script>
 {
 const CENTER=[-27.2634,-55.6532];
@@ -611,6 +613,20 @@ act.zona=async b=>{const urls=zonaTiles(),el=$("zonaInfo");if(!navigator.onLine)
  for(let i=0;i<urls.length;i+=6){await Promise.all(urls.slice(i,i+6).map(async u=>{try{if(!(await c.match(u))){const r=await fetch(u,{mode:"cors"});if(r.ok)await c.put(u,r);else err++}}catch(e){err++}n++}));
   el.textContent=`Guardando… ${n} de ${urls.length}`}
  el.textContent=err?`Listo, con ${err} imágenes que no se pudieron bajar (probá de nuevo con mejor señal).`:`Listo: ${urls.length} imágenes guardadas. Esa zona se ve nítida aunque no tengas señal.`;b.disabled=false};
+// ---- Google Earth: tus registros encima de las imágenes de Google
+const KMLVIVO=SB+"/functions/v1/na-kml";
+function showGE(){side(`<div class="row" style="align-items:center"><h2 style="flex:1 1 auto">Ver en Google Earth</h2><button type="button" data-act="close" style="flex:none">Cerrar</button></div>
+ <p class="muted">Tus puentes, caminos y edificios, con los colores de la última evaluación, encima de las imágenes satelitales de Google. Tocá cada uno para ver estado, trabajos y fotos.</p>
+ <h3>En el celular</h3><ol style="padding-left:20px;margin:0">
+ <li>Tocá <b>Descargar para Google Earth</b>.</li><li>Abrí el archivo bajado y elegí <b>Google Earth</b> (instalalo desde la tienda si no lo tenés).</li></ol>
+ <p><button type="button" class="pri" data-act="geKml">Descargar para Google Earth</button></p>
+ <p class="muted">El archivo tiene todo lo cargado hasta ahora, incluso lo que todavía no se subió. Después de nuevas evaluaciones, volvé a bajarlo.</p>
+ <h3>En la computadora (se actualiza solo)</h3><ol style="padding-left:20px;margin:0">
+ <li>Tocá <b>Enlace en vivo</b> y abrí el archivo con <b>Google Earth Pro</b>.</li><li>Queda en "Mis lugares" y se actualiza cada 5 minutos con lo que se carga en el mapa.</li></ol>
+ <p><a href="google-earth-en-vivo.kml" download><button type="button">Enlace en vivo para Google Earth Pro</button></a></p>
+ <p class="muted">En Google Earth web (earth.google.com): menú Proyectos → Nuevo proyecto → Importar archivo KML, y elegí el archivo descargado.</p>`,"ge")}
+act.geKml=()=>{const k=buildKML(items,SB+"/storage/v1/object/public/"+BUCKET+"/");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([k],{type:"application/vnd.google-earth.kml+xml"}));a.download="nueva-alborada-"+today()+".kml";document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)};
+$("bGE").onclick=()=>sideMode==="ge"?closeSide():showGE();
 act.syncNow=()=>{sync().then(()=>$("cSync")&&($("cSync").textContent=$("sync").textContent))};
 act.logout=b=>{if(outbox.size&&!b.dataset.sure){b.dataset.sure=1;b.textContent=`Hay ${outbox.size} cambio(s) sin subir. Tocá de nuevo para salir igual`;return}
  setSes(null);editor=null;showSync();showCuenta()};

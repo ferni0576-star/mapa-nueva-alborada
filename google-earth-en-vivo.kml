@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<NetworkLink>
+  <name>Puentes y caminos de Nueva Alborada (en vivo)</name>
+  <description>Se actualiza solo cada 5 minutos con las evaluaciones cargadas en el mapa.</description>
+  <open>1</open>
+  <flyToView>1</flyToView>
+  <Link>
+    <href>https://spsfrepcsnxjqmwlckkq.supabase.co/functions/v1/na-kml</href>
+    <refreshMode>onInterval</refreshMode>
+    <refreshInterval>300</refreshInterval>
+  </Link>
+</NetworkLink>
+</kml>

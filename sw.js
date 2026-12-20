@@ -1,6 +1,6 @@
 // Guarda la página en el teléfono para que funcione sin señal
-const V="na-app-v4",SAT="na-sat-v1",FOT="na-fotos-v1",TIL="na-tiles-v1",MAXT=8000;
-const SHELL=["./","index.html","vendor/leaflet.js","vendor/leaflet.css","base.geojson","items.json","satpk/index.json","manifest.webmanifest","icon-192.png","icon-512.png"];
+const V="na-app-v5",SAT="na-sat-v1",FOT="na-fotos-v1",TIL="na-tiles-v1",MAXT=8000;
+const SHELL=["./","index.html","vendor/leaflet.js","vendor/leaflet.css","kml.js","base.geojson","items.json","satpk/index.json","manifest.webmanifest","icon-192.png","icon-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>![V,SAT,FOT,TIL].includes(k)).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 const timeout=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error("lento")),ms))]);
