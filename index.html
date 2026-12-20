@@ -176,6 +176,8 @@ map.createPane("labels").style.zIndex=640;map.getPane("labels").style.pointerEve
 const labL=L.layerGroup().addTo(map);let baseNames=[];
 
 // ---- satellite (Esri World Imagery tiles saved inside the page)
+const ESRI="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+const GKEY="";// clave de Google Maps Platform (Map Tiles API). Vacía = no se muestra la opción Google
 const SATB=L.latLngBounds([-27.379,-55.755],[-27.134,-55.567]);
 // satellite tiles are saved as mosaics of 8x8 tiles (satpk/z_bx_by.jpg); each map tile is cut from its mosaic
 const PK={idx:null,img:{}};
@@ -187,9 +189,17 @@ const SatGrid=L.GridLayer.extend({createTile(c,done){const cv=document.createEle
  return cv}});
 const satL=L.layerGroup([
  new SatGrid({minZoom:10,maxNativeZoom:16,maxZoom:19,bounds:SATB,attribution:"Imágenes © Esri, Maxar"}),
- new SatGrid({minZoom:17,maxNativeZoom:17,maxZoom:19,bounds:L.latLngBounds([-27.284,-55.694],[-27.255,-55.665])})]);
+ new SatGrid({minZoom:17,maxNativeZoom:17,maxZoom:19,bounds:L.latLngBounds([-27.284,-55.694],[-27.255,-55.665])}),
+ // con señal: imágenes Esri en vivo con la mayor resolución que hay en la zona (z17); las que mirás quedan guardadas para usar sin señal
+ L.tileLayer(ESRI,{minZoom:3,maxNativeZoom:17,maxZoom:19,zIndex:5,crossOrigin:"anonymous",attribution:"Imágenes © Esri, Maxar"})]);
+// Google (Map Tiles API oficial): solo con señal y si hay una clave cargada en GKEY
+let gL=null;
+async function googleLayer(){if(gL)return gL;if(!GKEY)return null;
+ const r=await fetch("https://tile.googleapis.com/v1/createSession?key="+GKEY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mapType:"satellite",language:"es-419",region:"PY"})});
+ if(!r.ok)throw new Error("Google no aceptó la clave ("+r.status+")");const j=await r.json();
+ gL=L.tileLayer("https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session="+j.session+"&key="+GKEY,{maxZoom:21,maxNativeZoom:21,attribution:"Imágenes © Google"});return gL}
 map.setMaxZoom(19);
-let mode="satcalles";try{mode=localStorage.getItem("na_capa")||mode}catch(e){}
+let mode="satcalles";try{mode=localStorage.getItem("na_capa")||mode}catch(e){}if(mode==="google"&&!GKEY)mode="satcalles";
 let gl=null;
 function baseStyle(f){const p=f.properties||{},sat=mode!=="mapa";
  if(p.kind==="limite")return{color:sat?"#ffd54a":"#7a4fa0",weight:sat?3:2,dashArray:"6 5",fill:false};
@@ -197,13 +207,14 @@ function baseStyle(f){const p=f.properties||{},sat=mode!=="mapa";
  const w={principal:4,secundaria:3,vecinal:2,calle:1.6,huella:1}[p.clase]||1.5;
  if(sat)return{color:"#ffffff",weight:w*.8,opacity:mode==="sat"?0:.55};
  return{color:light()?"#9aa0a6":"#55636b",weight:w,opacity:1}}
-function setMode(m){mode=m;try{localStorage.setItem("na_capa",m)}catch(e){}
- if(m==="mapa")map.removeLayer(satL);else satL.addTo(map);
+async function setMode(m){if(m==="google"){try{const g=await googleLayer();if(!g)return;map.removeLayer(satL);g.addTo(map);g.bringToBack()}catch(e){note(e.message);return}}else if(gL)map.removeLayer(gL);
+ mode=m;try{localStorage.setItem("na_capa",m)}catch(e){}
+ if(m==="mapa"||m==="google")map.removeLayer(satL);else satL.addTo(map);
  document.body.classList.toggle("sat",m!=="mapa");document.body.classList.toggle("nolab",m==="sat");
  if(gl)gl.setStyle(baseStyle);
  document.querySelectorAll("#capas button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===m))}
 const Capas=L.Control.extend({options:{position:"topright"},onAdd(){const d=L.DomUtil.create("div");d.id="capas";
- d.innerHTML=[["sat","Satélite"],["satcalles","Satélite + calles"],["mapa","Mapa"]].map(([k,v])=>`<button type="button" data-m="${k}" aria-pressed="false">${v}</button>`).join("");
+ d.innerHTML=[["sat","Satélite"],["satcalles","Satélite + calles"],["mapa","Mapa"],...(GKEY?[["google","Google"]]:[])].map(([k,v])=>`<button type="button" data-m="${k}" aria-pressed="false">${v}</button>`).join("");
  L.DomEvent.disableClickPropagation(d);d.addEventListener("click",e=>{const b=e.target.closest("button");if(b)setMode(b.dataset.m)});return d}});
 new Capas().addTo(map);
 setMode(mode);
@@ -302,6 +313,7 @@ function openItem(id){const it=items.find(i=>i.id===id);if(!it)return;openId=id;
  <p class="muted">${esc(pos)}${it.fuente?" · Fuente: "+esc(it.fuente):""} · Código ${esc(it.id)}</p>
  <div class="row"><button type="button" class="pri" data-act="eval">Nueva evaluación</button><button type="button" data-act="edit">Editar datos</button></div>
  <div class="row" style="margin-top:8px"><button type="button" data-act="move">Cambiar ubicación</button><button type="button" data-act="zoom">Ver en el mapa</button></div>
+ <div class="row" style="margin-top:8px"><button type="button" data-act="gmaps">Abrir en Google Maps</button></div>
  <h3>Historial (${(it.hist||[]).length})</h3>
  ${(it.hist||[]).slice().reverse().map(h=>{const he=est(it.tipo,h.estado);return `<div class="hist" style="border-color:var(${he[2]})"><b>${fmtD(h.fecha)} · ${he[1]}</b>${h.por?` · ${esc(h.por)}`:""}${h.trabajos&&h.trabajos.length?`<br>Falta: ${h.trabajos.map(esc).join(", ")}`:""}${h.estimado?`<br>Estimado: ${esc(h.estimado)}`:""}${h.reparado?`<br>Reparado: ${fmtD(h.reparado)}`:""}${h.notas?`<br>${esc(h.notas)}`:""}${h.fotos&&h.fotos.length?`<div class="fotos">${h.fotos.map(f=>`<img data-foto="${esc(f)}" alt="Foto del ${fmtD(h.fecha)}" loading="lazy">`).join("")}</div>`:""}</div>`}).join("")||'<p class="muted">Todavía no hay evaluaciones.</p>'}
  <p style="margin-top:20px"><button type="button" class="dan" data-act="del">Borrar registro</button></p>`,"item");
@@ -391,6 +403,7 @@ const act={
  add:b=>startDraw(b.dataset.t,null),
  impSave:()=>impSave()
 };
+act.gmaps=()=>{const it=items.find(i=>i.id===openId);if(!it)return;const p=it.lat!=null?[it.lat,it.lng]:it.linea?it.linea[Math.floor(it.linea.length/2)]:null;if(p)window.open("https://www.google.com/maps/search/?api=1&query="+p[0]+","+p[1],"_blank","noopener")};
 function zoomTo(it){if(!it)return;if(it.linea)map.fitBounds(it.linea,{padding:[40,40],maxZoom:17});else if(it.lat!=null)map.setView([it.lat,it.lng],Math.max(map.getZoom(),16))}
 
 function showLeg(){
@@ -565,7 +578,9 @@ function showCuenta(){
   <p class="muted">${editor===false?"Esta cuenta puede ver el mapa pero no guardar cambios. Pedí que la agreguen como editora.":"Podés cargar evaluaciones y fotos aunque no tengas señal: quedan guardadas en el teléfono y se suben solas cuando vuelve internet."}</p>
   <p id="cSync" class="muted"></p>
   <div class="row"><button type="button" class="pri" data-act="syncNow">Subir ahora</button><button type="button" data-act="logout">Salir de la cuenta</button></div>
-  <h3>Mapa sin señal</h3><p class="muted" id="offInfo">Revisando…</p>`,"cuenta");offInfo();$("cSync").textContent=$("sync").textContent;return}
+  <h3>Mapa sin señal</h3><p class="muted" id="offInfo">Revisando…</p>
+  <p class="muted">Las imágenes nítidas que vas mirando con señal quedan guardadas. Antes de salir al campo podés guardar toda la zona que estás viendo en el mapa:</p>
+  <button type="button" data-act="zona">Guardar en alta resolución la zona que veo</button><p class="muted" id="zonaInfo"></p>`,"cuenta");offInfo();$("cSync").textContent=$("sync").textContent;return}
  side(`<div class="row" style="align-items:center"><h2 style="flex:1 1 auto">Entrar</h2><button type="button" data-act="close" style="flex:none">Cerrar</button></div>
  <p class="muted">Cualquiera puede ver el mapa. Para cargar evaluaciones entrá con tu cuenta (la misma de Control de Obra). Hace falta señal solo para entrar la primera vez.</p>
  <form id="fl"><label for="l_mail">Correo</label><input id="l_mail" type="email" autocomplete="username" required>
@@ -576,6 +591,16 @@ function showCuenta(){
   try{setSes(await authReq({email:$("l_mail").value.trim(),password:$("l_pass").value},"password"));editor=null;await checkEditor();showSync();showCuenta();sync()}
   catch(e){$("l_err").textContent=!navigator.onLine?"Necesitás señal para entrar la primera vez.":/invalid/i.test(e.message)?"Correo o contraseña incorrectos.":e.message}
   finally{b.disabled=false}})}
+// baja los tiles Esri (hasta z17) de la zona visible para usarlos sin señal
+const TILEC="na-tiles-v1";
+function zonaTiles(){const b=map.getBounds(),out=[];for(let z=Math.max(12,Math.min(map.getZoom(),17));z<=17;z++){const a=map.project(b.getNorthWest(),z).divideBy(256).floor(),c=map.project(b.getSouthEast(),z).divideBy(256).floor();
+ for(let x=a.x;x<=c.x;x++)for(let y=a.y;y<=c.y;y++)out.push(ESRI.replace("{z}",z).replace("{x}",x).replace("{y}",y))}return out}
+act.zona=async b=>{const urls=zonaTiles(),el=$("zonaInfo");if(!navigator.onLine){el.textContent="Necesitás señal para guardar la zona.";return}
+ if(urls.length>4000){el.textContent=`La zona es muy grande (${urls.length} imágenes). Acercá un poco más el mapa y probá de nuevo.`;return}
+ b.disabled=true;const c=await caches.open(TILEC);let n=0,err=0;
+ for(let i=0;i<urls.length;i+=6){await Promise.all(urls.slice(i,i+6).map(async u=>{try{if(!(await c.match(u))){const r=await fetch(u,{mode:"cors"});if(r.ok)await c.put(u,r);else err++}}catch(e){err++}n++}));
+  el.textContent=`Guardando… ${n} de ${urls.length}`}
+ el.textContent=err?`Listo, con ${err} imágenes que no se pudieron bajar (probá de nuevo con mejor señal).`:`Listo: ${urls.length} imágenes guardadas. Esa zona se ve nítida aunque no tengas señal.`;b.disabled=false};
 act.syncNow=()=>{sync().then(()=>$("cSync")&&($("cSync").textContent=$("sync").textContent))};
 act.logout=b=>{if(outbox.size&&!b.dataset.sure){b.dataset.sure=1;b.textContent=`Hay ${outbox.size} cambio(s) sin subir. Tocá de nuevo para salir igual`;return}
  setSes(null);editor=null;showSync();showCuenta()};
