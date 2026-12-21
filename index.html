@@ -276,7 +276,9 @@ function render(){
  itemL.clearLayers();
  for(const it of items){if(!visible(it))continue;const c=color(it);let l;
   if(it.tipo==="camino"&&it.linea&&it.linea.length>1){
-   const sin=it.estado==="sin";l=L.polyline(it.linea,{color:c,weight:sin?3:6,opacity:sin?.75:.95,dashArray:sin?"5 5":null});
+   const sin=it.estado==="sin",z=map.getZoom(),w=sin?(z>=16?4:3):(z>=16?7:5);
+   L.polyline(it.linea,{color:"#101418",weight:w+4,opacity:sin?.45:.8,interactive:false}).addTo(itemL);
+   l=L.polyline(it.linea,{color:sin?"#d5dbde":c,weight:w,opacity:1,dashArray:sin?"6 6":null,lineCap:"round"});
    L.polyline(it.linea,{color:"transparent",weight:22}).on("click",()=>openItem(it.id)).addTo(itemL);
   }else if(it.lat!=null){
    const k=catOf(it),pu=it.tipo==="puente";
@@ -424,9 +426,12 @@ function showLeg(){
  <p class="muted">Cada tipo de lugar tiene su ícono. Tocá uno para ver solo ese tipo en el mapa.</p>
  <div class="lg">${CAT.map(c=>`<button type="button" data-act="cat" data-k="${c[0]}" aria-pressed="${filt.cat===c[0]}"><span class="ic" style="${c[0]==="puente"||c[0]==="cruce"?"border-radius:6px":""}">${glyph(c,17,"#fff")}</span>${c[1]} (${cnt(c[0])})</button>`).join("")}</div>
  ${filt.cat?'<p><button type="button" data-act="cat" data-k="">Mostrar todos los tipos</button></p>':""}
- <h3>Color = estado de la última evaluación</h3>
+ <h3>Caminos: color según el estado</h3>
+ <div style="display:grid;gap:6px">${EST.camino.map(e=>`<span class="state" style="font-weight:600;font-size:14px"><svg width="46" height="14" aria-hidden="true"><line x1="3" y1="7" x2="43" y2="7" stroke="#101418" stroke-width="10" stroke-linecap="round" opacity=".8"/><line x1="3" y1="7" x2="43" y2="7" stroke="${e[0]==="sin"?"#d5dbde":css(e[2])}" stroke-width="6" stroke-linecap="round" ${e[0]==="sin"?'stroke-dasharray="6 6"':""}/></svg>${e[1]} (${items.filter(i=>i.tipo==="camino"&&(i.estado||"sin")===e[0]).length})</span>`).join("")}</div>
+ <p class="muted">Tocá un color arriba (en los filtros) para ver solo los caminos en ese estado.</p>
+ <h3>Puentes y edificios: color = estado de la última evaluación</h3>
  <div class="lg">${[["--ok","Bueno / reparado"],["--reg","Regular"],["--prog","En reparación"],["--bad","Malo / falta reparar"],["--no","Intransitable"],["--na","Sin evaluar"]].map(e=>`<span class="state" style="font-weight:600;font-size:14px"><span class="dot" style="background:var(${e[0]});width:16px;height:16px"></span>${e[1]}</span>`).join("")}</div>
- <p class="muted">Los puentes tienen forma de rombo y los edificios forma redonda. Los caminos sin evaluar se ven punteados. Al acercar el mapa aparecen los nombres.</p>`,"leg")}
+ <p class="muted">Los puentes tienen forma de rombo y los edificios forma redonda. Los caminos sin evaluar se ven grises y punteados. Al acercar el mapa aparecen los nombres.</p>`,"leg")}
 act.cat=b=>{filt.cat=b.dataset.k&&filt.cat!==b.dataset.k?b.dataset.k:null;if(filt.cat){const t=CAT.find(c=>c[0]===filt.cat);const tipo=["puente","cruce"].includes(t[0])?"puente":t[0]==="camino"?"camino":"estructura";filt.tipo.add(tipo)}drawFilters();render();showLeg()};
 $("bLeg").onclick=()=>sideMode==="leg"?closeSide():showLeg();
 $("bList").onclick=()=>sideMode==="list"?closeSide():showList();

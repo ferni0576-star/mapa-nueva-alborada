@@ -10,7 +10,7 @@ const fd=s=>{if(!s)return"";const p=String(s).split("-");return p.length===3?p[2
 function buildKML(items,fotoBase,titulo){
  const st=Object.entries(COL).map(([k,h])=>`<Style id="p_${k}"><IconStyle><color>${kcol(h,"ff")}</color><scale>1.1</scale><Icon><href>https://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle><LabelStyle><scale>0.8</scale></LabelStyle></Style>
 <Style id="b_${k}"><IconStyle><color>${kcol(h,"ff")}</color><scale>1.2</scale><Icon><href>https://maps.google.com/mapfiles/kml/shapes/square.png</href></Icon></IconStyle><LabelStyle><scale>0.8</scale></LabelStyle></Style>
-<Style id="l_${k}"><LineStyle><color>${kcol(h,"ff")}</color><width>${k==="na"?2.5:5}</width></LineStyle></Style>`).join("\n");
+<Style id="l_${k}"><LineStyle><color>${kcol(k==="na"?"d5dbde":h,"ff")}</color><width>${k==="na"?4:7}</width><gx:outerColor>ff181410</gx:outerColor><gx:outerWidth>0.3</gx:outerWidth></LineStyle></Style>`).join("\n");
  const pm=it=>{const e=EST[it.estado]||EST.sin,h=(it.hist||[]).slice().sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||""));
   const fotos=h.flatMap(v=>v.fotos||[]).slice(0,6);
   const d=`<b>${x(e[0])}</b>${it.fecha?" · última evaluación "+fd(it.fecha):""}${it.por?" · "+x(it.por):""}<br>`+
@@ -25,7 +25,7 @@ function buildKML(items,fotoBase,titulo){
   const byE=Object.values(EST).map(e=>e[0]).filter((v,i,s)=>s.indexOf(v)===i).map(lbl=>{const b=a.filter(i=>(EST[i.estado]||EST.sin)[0]===lbl);return b.length?`<Folder><name>${x(lbl)} (${b.length})</name>${b.map(pm).join("")}</Folder>`:""}).join("");
   return`<Folder><name>${n} (${a.length})</name>${byE}</Folder>`}).join("\n");
  return`<?xml version="1.0" encoding="UTF-8"?>
-<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${x(titulo||"Puentes y caminos de Nueva Alborada")}</name>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Document><name>${x(titulo||"Puentes y caminos de Nueva Alborada")}</name>
 ${st}
 ${folders}
 </Document></kml>`}
