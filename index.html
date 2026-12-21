@@ -105,6 +105,10 @@ body.sat #map{background:#2a2f25}
 #gview{position:absolute;inset:0;z-index:1100;background:var(--bg);display:flex;flex-direction:column}#gview[hidden]{display:none}
 #gview .gbar{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line)}#gview .gbar b{flex:1;font-size:14px}
 #gview iframe{flex:1;border:0;width:100%}
+.stl span.ag{color:light-dark(#1f6fb5,#8cc8ff);font-style:italic;font-weight:600}
+body.sat .stl span.ag{color:#a8dcff}
+.loc span{display:inline-block;transform:translate(-50%,-50%);white-space:nowrap;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--brand);opacity:.85;text-shadow:0 0 3px var(--map),0 0 3px var(--map)}
+body.sat .loc span{color:#fff;text-shadow:0 0 4px #000,0 0 4px #000}
 </style>
 </head>
 <body>
@@ -176,10 +180,11 @@ const map=L.map("map",{zoomControl:true,attributionControl:true}).setView(CENTER
 map.attributionControl.setPrefix(false);map.attributionControl.addAttribution("© OpenStreetMap");
 map.createPane("base").style.zIndex=350;
 const baseL=L.layerGroup().addTo(map),itemL=L.layerGroup().addTo(map),drawL=L.layerGroup().addTo(map);
-let moved=false,wasBig=null;map.on("zoomend",()=>{drawLabels();const b=map.getZoom()>=16;if(b!==wasBig){wasBig=b;render()}});map.on("dragstart zoomstart",()=>moved=true);
+let moved=false,wasBig=null;map.on("zoomend",()=>{drawLabels();const z0=map.getZoom(),b=z0>=16?2:z0>=14?1:0;if(b!==wasBig){wasBig=b;render()}});map.on("dragstart zoomstart",()=>moved=true);
 L.control.scale({imperial:false}).addTo(map);
 map.createPane("labels").style.zIndex=640;map.getPane("labels").style.pointerEvents="none";
-const labL=L.layerGroup().addTo(map);let baseNames=[];
+const labL=L.layerGroup().addTo(map),locL=L.layerGroup();
+map.on("zoomend",()=>{const z=map.getZoom();if(z>=13&&z<=16)locL.addTo(map);else map.removeLayer(locL)});let baseNames=[];
 
 // ---- satellite (Esri World Imagery tiles saved inside the page)
 const ESRI="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
@@ -208,6 +213,7 @@ map.setMaxZoom(19);
 let mode="satcalles";try{mode=localStorage.getItem("na_capa")||mode}catch(e){}if(mode==="google"&&!GKEY)mode="satcalles";
 let gl=null;
 function baseStyle(f){const p=f.properties||{},sat=mode!=="mapa";
+ if(p.kind==="localidad")return{color:sat?"#ffffff":"#0b5d63",weight:1.5,opacity:mode==="sat"?0:.7,dashArray:"2 6",fillOpacity:0,interactive:false};
  if(p.kind==="limite")return{color:sat?"#ffd54a":"#7a4fa0",weight:sat?3:2,dashArray:"6 5",fill:false};
  if(p.kind==="agua")return sat?{color:"#5fb4ff",weight:p.area?0:2,fillOpacity:0,opacity:mode==="sat"?0:.8}:{color:"#3b8fd6",weight:p.area?1:2,fillColor:"#9cc8ee",fillOpacity:p.area?.5:0};
  const w={principal:4,secundaria:3,vecinal:2,calle:1.6,huella:1}[p.clase]||1.5;
@@ -233,7 +239,8 @@ fetch("base.geojson").then(r=>r.ok?r.json():null).then(g=>{
  if(!g||!g.features||!g.features.length){note("Todavía no está cargado el fondo con calles y arroyos. Los registros se ubican igual por coordenadas.");return}
  gl=L.geoJSON(g,{pane:"base",style:baseStyle,
   pointToLayer:(f,ll)=>L.marker(ll,{pane:"labels",interactive:false,icon:L.divIcon({className:"plc",iconSize:null,html:`<span>${esc(f.properties.name)}</span>`})}),
-  onEachFeature:(f,l)=>{if(f.properties.kind==="via"&&f.properties.name)baseNames.push({n:f.properties.name,ll:f.geometry.type==="LineString"?f.geometry.coordinates.map(c=>[c[1],c[0]]):null});const n=f.properties&&f.properties.name;if(n)l.bindTooltip(n,{sticky:true})}}).addTo(baseL);
+  onEachFeature:(f,l)=>{if(f.properties.kind==="localidad"&&f.properties.name){L.marker(l.getBounds().getCenter(),{pane:"labels",interactive:false,icon:L.divIcon({className:"loc",iconSize:null,html:`<span>${esc(f.properties.name)}</span>`})}).addTo(locL);return}
+   if((f.properties.kind==="via"||f.properties.kind==="agua")&&f.properties.name)baseNames.push({ag:f.properties.kind==="agua",n:f.properties.name,ll:f.geometry.type==="LineString"?f.geometry.coordinates.map(c=>[c[1],c[0]]):null});const n=f.properties&&f.properties.name;if(n)l.bindTooltip(n,{sticky:true})}}).addTo(baseL);
  drawLabels();
  const lim=gl.getLayers().find(l=>l.feature.properties.kind==="limite");if(lim&&!moved)map.fitBounds(lim.getBounds(),{padding:[10,10]});
  note("");
@@ -260,7 +267,7 @@ const badName=n=>!n||/^\(|sin nombre/i.test(n);
 function drawLabels(){labL.clearLayers();const z=map.getZoom();if(z<13)return;
  const segs=[];
  for(const it of items)if(it.tipo==="camino"&&it.linea&&it.linea.length>1&&!badName(it.calle))segs.push({n:it.calle,ll:it.linea});
- for(const b of baseNames)if(b.ll&&b.ll.length>1&&!segs.some(s=>s.n===b.n))segs.push(b);
+ for(const b of baseNames)if(b.ll&&(!b.ag||z>=14)&&b.ll.length>1&&!segs.some(s=>s.n===b.n))segs.push(b);
  const placed=[],gap=z>=16?220:z>=15?320:420;
  for(const sg of segs){
   const pts=sg.ll.map(p=>map.latLngToLayerPoint(p));let len=0;const L2=[];for(let i=1;i<pts.length;i++){const d=pts[i].distanceTo(pts[i-1]);L2.push(d);len+=d}
@@ -270,7 +277,7 @@ function drawLabels(){labL.clearLayers();const z=map.getZoom();if(z<13)return;
    if(placed.some(q=>q.n===sg.n&&q.p.distanceTo(m)<gap*1.6||q.p.distanceTo(m)<60))continue;
    let ang=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
    placed.push({n:sg.n,p:m});
-   L.marker(map.layerPointToLatLng(m),{pane:"labels",interactive:false,icon:L.divIcon({className:"stl",iconSize:[0,0],html:`<span class="${route?"rt":""}" style="transform:translate(-50%,-50%) rotate(${ang.toFixed(1)}deg)">${esc(sg.n)}</span>`})}).addTo(labL)}}
+   L.marker(map.layerPointToLatLng(m),{pane:"labels",interactive:false,icon:L.divIcon({className:"stl",iconSize:[0,0],html:`<span class="${route?"rt":sg.ag?"ag":""}" style="transform:translate(-50%,-50%) rotate(${ang.toFixed(1)}deg)">${esc(sg.n)}</span>`})}).addTo(labL)}}
 }
 function render(){
  itemL.clearLayers();
@@ -282,7 +289,9 @@ function render(){
    L.polyline(it.linea,{color:"transparent",weight:22}).on("click",()=>openItem(it.id)).addTo(itemL);
   }else if(it.lat!=null){
    const k=catOf(it),pu=it.tipo==="puente";
-   l=L.marker([it.lat,it.lng],{icon:L.divIcon({className:"",iconSize:[32,32],iconAnchor:[16,16],html:`<div class="mk${pu?" pu":""}" style="background:${c}">${glyph(k,18,"#fff")}</div>`})});
+   const sm=map.getZoom()<14&&k[0]==="cruce";
+   l=sm?L.marker([it.lat,it.lng],{icon:L.divIcon({className:"",iconSize:[14,14],iconAnchor:[7,7],html:`<div class="mk pu" style="width:12px;height:12px;border-width:2px;background:${c}"></div>`})})
+    :L.marker([it.lat,it.lng],{icon:L.divIcon({className:"",iconSize:[32,32],iconAnchor:[16,16],html:`<div class="mk${pu?" pu":""}" style="background:${c}">${glyph(k,18,"#fff")}</div>`})});
   }
   if(!l)continue;
   const big=it.lat!=null&&map.getZoom()>=16;
